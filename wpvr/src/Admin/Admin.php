@@ -45,6 +45,7 @@ class Admin {
         add_filter( 'submenu_file',           [ $this, 'set_menu_submenu' ] );
         add_action( 'admin_head',             [ $this, 'editor_head_scripts' ] );
         add_action( 'admin_footer',           [ $this, 'editor_footer_scripts' ] );
+        add_action( 'wp_ajax_wpvr_modal_preview', [ $this, 'ajax_modal_preview' ] );
     }
 
     // -------------------------------------------------------------------------
@@ -185,6 +186,7 @@ class Admin {
         wp_enqueue_style( 'wpvr-videojs-css',    $public_base . 'lib/pannellum/src/css/video-js.css', [], WPVR_VERSION );
         wp_enqueue_style( 'wpvr-videojs-vr-css', $public_base . 'lib/videojs-vr/videojs-vr.css',       [], WPVR_VERSION );
         wp_enqueue_script( 'wpvr-videojs',       $public_base . 'js/video.js',                   [],                 WPVR_VERSION, true );
+        wp_add_inline_script( 'wpvr-videojs', 'if (window.videojs && window.videojs.options) { window.videojs.options.autoSetup = false; }', 'after' );
         wp_enqueue_script( 'wpvr-videojs-vr',    $public_base . 'lib/videojs-vr/videojs-vr.js', [ 'wpvr-videojs' ], WPVR_VERSION, true );
 
         wp_enqueue_style( 'wpvr-fontawesome', $plugin_url . 'legacy/admin/lib/fontawesome/css/all.min.css', [], WPVR_VERSION );
@@ -289,8 +291,10 @@ class Admin {
             'exportNonce' => wp_create_nonce( 'wpvr_export_tour' ),
             'hotspotTypes'       => $hotspot_types,
             'fluentForms'        => $fluent_forms,
-            'isFluentFormActive' => defined( 'FLUENTFORM' ),
-            'isWcActive'         => class_exists( 'WooCommerce' ),
+            'isFluentFormActive'      => defined( 'FLUENTFORM' ),
+            'isFluentFormAddonActive' => defined( 'WPVR_FLUENT_FORM_ADDON_VERSION' ) || (bool) apply_filters( 'is_fluent_forms_addon_active', false ),
+            'isWcActive'              => class_exists( 'WooCommerce' ),
+            'isWcAddonActive'         => defined( 'WPVR_INTEGRATIONS_VERSION' ) || (bool) apply_filters( 'is_wc_addon_active', false ),
             'imageResizeWarning' => [
                 'ajaxNonce'         => wp_create_nonce( 'wpvr' ),
                 'canManageSettings' => current_user_can( 'manage_options' ),
@@ -314,6 +318,59 @@ class Admin {
                 [ 'wpvr-pannellum-css', 'wpvr-inter-font' ],
                 $asset['version']
             );
+        }
+
+        if ( defined( 'FLUENTFORM' ) ) {
+            if ( ! wp_style_is( 'fluent-form-styles', 'registered' ) ) {
+                $public_css = function_exists( 'fluentFormMix' )
+                    ? fluentFormMix( 'css/fluent-forms-public.css' )
+                    : ( defined( 'FLUENTFORM_DIR_PATH' ) ? plugins_url( 'assets/css/fluent-forms-public.css', FLUENTFORM_DIR_PATH . 'fluentform.php' ) : '' );
+                if ( ! empty( $public_css ) ) {
+                    wp_register_style(
+                        'fluent-form-styles',
+                        $public_css,
+                        [],
+                        defined( 'FLUENTFORM_VERSION' ) ? FLUENTFORM_VERSION : false
+                    );
+                }
+            }
+            if ( ! wp_style_is( 'fluentform-public-default', 'registered' ) ) {
+                $default_css = function_exists( 'fluentFormMix' )
+                    ? fluentFormMix( 'css/fluentform-public-default.css' )
+                    : ( defined( 'FLUENTFORM_DIR_PATH' ) ? plugins_url( 'assets/css/fluentform-public-default.css', FLUENTFORM_DIR_PATH . 'fluentform.php' ) : '' );
+                if ( ! empty( $default_css ) ) {
+                    wp_register_style(
+                        'fluentform-public-default',
+                        $default_css,
+                        [],
+                        defined( 'FLUENTFORM_VERSION' ) ? FLUENTFORM_VERSION : false
+                    );
+                }
+            }
+            wp_enqueue_style( 'fluent-form-styles' );
+            wp_enqueue_style( 'fluentform-public-default' );
+        }
+        if ( class_exists( 'WooCommerce' ) ) {
+            if ( class_exists( '\WC_Frontend_Scripts' ) ) {
+                $wc_styles = \WC_Frontend_Scripts::get_styles();
+                if ( is_array( $wc_styles ) ) {
+                    foreach ( $wc_styles as $handle => $args ) {
+                        if ( ! wp_style_is( $handle, 'registered' ) && ! empty( $args['src'] ) ) {
+                            wp_register_style(
+                                $handle,
+                                $args['src'],
+                                ! empty( $args['deps'] ) ? (array) $args['deps'] : [],
+                                $args['version'] ?? ( defined( 'WC_VERSION' ) ? WC_VERSION : false ),
+                                $args['media'] ?? 'all'
+                            );
+                        }
+                        wp_enqueue_style( $handle );
+                    }
+                }
+            } else {
+                wp_enqueue_style( 'woocommerce-general' );
+                wp_enqueue_style( 'woocommerce-layout' );
+            }
         }
     }
 
@@ -680,5 +737,80 @@ class Admin {
             </div>
         </div>
         <?php
+    }
+
+    public function ajax_modal_preview(): void {
+        $post_type_obj = get_post_type_object( self::POST_TYPE );
+        $capability    = $post_type_obj ? $post_type_obj->cap->edit_posts : 'edit_wpvr_tours';
+        if ( ! current_user_can( $capability ) && ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( [ 'message' => 'Unauthorized' ], 403 );
+        }
+
+        $type = isset( $_GET['type'] ) ? sanitize_text_field( wp_unslash( $_GET['type'] ) ) : '';
+        $id   = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
+
+        if ( ! $id ) {
+            wp_send_json_success( [ 'html' => '' ] );
+        }
+
+        $html = '';
+
+        if ( $type === 'fluent_form' ) {
+            if ( defined( 'FLUENTFORM' ) && function_exists( 'do_shortcode' ) ) {
+                $html = do_shortcode( '[fluentform id="' . $id . '"]' );
+                if ( class_exists( '\FluentForm\App\Helpers\Helper' ) ) {
+                    $styler_css = (string) \FluentForm\App\Helpers\Helper::getFormMeta( $id, '_ff_form_styler_css', '' );
+                    if ( ! empty( $styler_css ) ) {
+                        $html .= '<style>' . $styler_css . '</style>';
+                    }
+                    $custom_css = (string) \FluentForm\App\Helpers\Helper::getFormMeta( $id, '_custom_form_css', '' );
+                    if ( ! empty( $custom_css ) ) {
+                        $custom_css = str_replace( [ '{form_id}', 'FF_ID' ], (string) $id, $custom_css );
+                        $html      .= '<style>' . $custom_css . '</style>';
+                    }
+                }
+            }
+            if ( empty( $html ) ) {
+                $html = '<div class="wpvr-navbar-modal-empty-notice"><p>' . esc_html__( 'Fluent Form not found or inactive.', 'wpvr' ) . '</p></div>';
+            }
+        } elseif ( $type === 'wc_product' ) {
+            if ( class_exists( 'WooCommerce' ) && function_exists( 'wc_get_product' ) ) {
+                $product = wc_get_product( $id );
+                if ( is_object( $product ) ) {
+                    $post_thumbnail_id = $product->get_image_id();
+                    $woo_product_img   = $post_thumbnail_id ? wp_get_attachment_image( $post_thumbnail_id, 'medium' ) : '';
+                    $product_permalink = esc_url( (string) $product->get_permalink() );
+                    $product_title     = esc_html( (string) $product->get_title() );
+                    $add_to_cart_btn   = function_exists( 'do_shortcode' ) ? do_shortcode( '[add_to_cart id="' . $id . '" style="border:none;padding:0;"]' ) : '';
+
+                    ob_start();
+                    ?>
+                    <div class="wpvr-navbar-modal-product">
+                        <?php if ( ! empty( $woo_product_img ) ) : ?>
+                            <div class="wpvr-navbar-modal-product__image">
+                                <a href="<?php echo $product_permalink; ?>" target="_blank" rel="noopener noreferrer">
+                                    <?php echo $woo_product_img; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                </a>
+                            </div>
+                        <?php endif; ?>
+                        <div class="wpvr-navbar-modal-product__details">
+                            <a href="<?php echo $product_permalink; ?>" target="_blank" rel="noopener noreferrer" class="wpvr-navbar-modal-product__title">
+                                <h3><?php echo $product_title; ?></h3>
+                            </a>
+                            <div class="wpvr-navbar-modal-product__cart">
+                                <?php echo $add_to_cart_btn; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            </div>
+                        </div>
+                    </div>
+                    <?php
+                    $html = ob_get_clean();
+                }
+            }
+            if ( empty( $html ) ) {
+                $html = '<div class="wpvr-navbar-modal-empty-notice"><p>' . esc_html__( 'Product not found or WooCommerce is inactive.', 'wpvr' ) . '</p></div>';
+            }
+        }
+
+        wp_send_json_success( [ 'html' => $html ] );
     }
 }

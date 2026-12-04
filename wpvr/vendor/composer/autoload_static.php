@@ -4,37 +4,37 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit55ceedea2b0a4e85eb3299ec0d368af1
+class ComposerStaticInit3134862b3360fbe6742bef29785ad41e
 {
     public static $files = array (
         'aed659f3655c497c30e044c41fa917c6' => __DIR__ . '/..' . '/linno/telemetry/src/helpers.php',
     );
 
     public static $prefixLengthsPsr4 = array (
-        'R' => 
+        'R' =>
         array (
             'RexTheme\\WPVR\\' => 14,
         ),
-        'P' => 
+        'P' =>
         array (
             'PostHog\\' => 8,
         ),
-        'L' => 
+        'L' =>
         array (
             'LinnoSDK\\Telemetry\\' => 19,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'RexTheme\\WPVR\\' => 
+        'RexTheme\\WPVR\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src',
         ),
-        'PostHog\\' => 
+        'PostHog\\' =>
         array (
             0 => __DIR__ . '/..' . '/posthog/posthog-php/lib',
         ),
-        'LinnoSDK\\Telemetry\\' => 
+        'LinnoSDK\\Telemetry\\' =>
         array (
             0 => __DIR__ . '/..' . '/linno/telemetry/src',
         ),
@@ -93,9 +93,9 @@ class ComposerStaticInit55ceedea2b0a4e85eb3299ec0d368af1
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit55ceedea2b0a4e85eb3299ec0d368af1::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit55ceedea2b0a4e85eb3299ec0d368af1::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit55ceedea2b0a4e85eb3299ec0d368af1::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit3134862b3360fbe6742bef29785ad41e::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit3134862b3360fbe6742bef29785ad41e::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInit3134862b3360fbe6742bef29785ad41e::$classMap;
 
         }, null, ClassLoader::class);
     }

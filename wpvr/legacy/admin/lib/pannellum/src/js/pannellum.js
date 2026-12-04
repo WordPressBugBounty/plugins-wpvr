@@ -486,6 +486,10 @@ function onImageLoad() {
         container.addEventListener('webkitfullscreenchange', onFullScreenChange, false);
         container.addEventListener('msfullscreenchange', onFullScreenChange, false);
         container.addEventListener('fullscreenchange', onFullScreenChange, false);
+        document.addEventListener('mozfullscreenchange', onFullScreenChange, false);
+        document.addEventListener('webkitfullscreenchange', onFullScreenChange, false);
+        document.addEventListener('msfullscreenchange', onFullScreenChange, false);
+        document.addEventListener('fullscreenchange', onFullScreenChange, false);
         window.addEventListener('resize', onDocumentResize, false);
         window.addEventListener('orientationchange', onDocumentResize, false);
         if (!config.disableKeyboardCtrl) {
@@ -2172,16 +2176,17 @@ function processOptions(isPreview) {
  */
 function toggleFullscreen() {
     if (loaded && !error) {
+        var fsTarget = (container.closest && container.closest('#wpvr-ob-viewer')) || container;
         if (!fullscreenActive) {
             try {
-                if (container.requestFullscreen) {
-                    container.requestFullscreen();
-                } else if (container.mozRequestFullScreen) {
-                    container.mozRequestFullScreen();
-                } else if (container.msRequestFullscreen) {
-                    container.msRequestFullscreen();
+                if (fsTarget.requestFullscreen) {
+                    fsTarget.requestFullscreen();
+                } else if (fsTarget.mozRequestFullScreen) {
+                    fsTarget.mozRequestFullScreen();
+                } else if (fsTarget.msRequestFullscreen) {
+                    fsTarget.msRequestFullscreen();
                 } else {
-                    container.webkitRequestFullScreen();
+                    fsTarget.webkitRequestFullScreen();
                 }
             } catch(event) {
                 // Fullscreen doesn't work
@@ -3204,6 +3209,10 @@ this.destroy = function() {
         container.removeEventListener('webkitfullscreenchange', onFullScreenChange, false);
         container.removeEventListener('msfullscreenchange', onFullScreenChange, false);
         container.removeEventListener('fullscreenchange', onFullScreenChange, false);
+        document.removeEventListener('mozfullscreenchange', onFullScreenChange, false);
+        document.removeEventListener('webkitfullscreenchange', onFullScreenChange, false);
+        document.removeEventListener('msfullscreenchange', onFullScreenChange, false);
+        document.removeEventListener('fullscreenchange', onFullScreenChange, false);
         window.removeEventListener('resize', onDocumentResize, false);
         window.removeEventListener('orientationchange', onDocumentResize, false);
         container.removeEventListener('keydown', onDocumentKeyPress, false);

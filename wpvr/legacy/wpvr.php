@@ -390,7 +390,12 @@ if ( ! function_exists( 'wpvr_render_scene_info_row' ) ) {
         $is_classic_layout = wp_json_encode( 'layout1' !== $tour_layout );
 
         $html .= '<style id="wpvr-scene-info-' . esc_attr( $pano_id ) . '">
-            #' . esc_attr( $pano_id ) . ' .pnlm-panorama-info.wpvr-scene-info-row {
+            #' . esc_attr( $pano_id ) . ':not(.wpvr-panorama-loaded) .pnlm-panorama-info,
+            #' . esc_attr( $pano_id ) . ':not(.wpvr-panorama-loaded) .wpvr-scene-info-row {
+                display: none !important;
+            }
+
+            #' . esc_attr( $pano_id ) . '.wpvr-panorama-loaded .pnlm-panorama-info.wpvr-scene-info-row {
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
@@ -515,6 +520,20 @@ if ( ! function_exists( 'wpvr_render_scene_info_row' ) ) {
                     author.insertBefore(label, author.firstChild);
                 }
 
+                function isPanoramaLoaded() {
+                    if (pano.classList.contains("wpvr-panorama-loaded")) {
+                        return true;
+                    }
+                    var v = (window.wpvrViewers && window.wpvrViewers[pano.id])
+                        || window["panoshow" + pano.id.replace(/^pano/, "")]
+                        || window["panoshow"];
+                    if (v && typeof v.isLoaded === "function" && v.isLoaded()) {
+                        pano.classList.add("wpvr-panorama-loaded");
+                        return true;
+                    }
+                    return false;
+                }
+
                 function syncSceneInfo() {
                     var info = pano.querySelector(".pnlm-panorama-info");
                     if (!info) {
@@ -528,6 +547,7 @@ if ( ! function_exists( 'wpvr_render_scene_info_row' ) ) {
                         pano.appendChild(info);
                     }
 
+                    var isLoaded = isPanoramaLoaded();
                     var title = info.querySelector(".pnlm-title-box");
                     var author = info.querySelector(".pnlm-author-box");
                     var hasTitle = Boolean(title ? title.textContent.trim() : false);
@@ -549,12 +569,12 @@ if ( ! function_exists( 'wpvr_render_scene_info_row' ) ) {
                         author.removeAttribute("title");
                     }
 
-                    info.classList.toggle("wpvr-scene-info-row", hasTitle || hasAuthor);
-                    info.classList.toggle("wpvr-has-title", hasTitle);
-                    info.classList.toggle("wpvr-has-author", hasAuthor);
-                    info.style.display = hasTitle || hasAuthor ? "flex" : "none";
+                    info.classList.toggle("wpvr-scene-info-row", (hasTitle || hasAuthor) && isLoaded);
+                    info.classList.toggle("wpvr-has-title", hasTitle && isLoaded);
+                    info.classList.toggle("wpvr-has-author", hasAuthor && isLoaded);
+                    info.style.display = (isLoaded && (hasTitle || hasAuthor)) ? "flex" : "none";
 
-                    var hasSceneInfo = hasTitle || hasAuthor;
+                    var hasSceneInfo = (hasTitle || hasAuthor) && isLoaded;
                     var isClassicLayout = ' . $is_classic_layout . ';
                     pano.classList.toggle("wpvr-has-scene-info", hasSceneInfo);
                     pano.classList.toggle("wpvr-layout-classic", isClassicLayout);
@@ -565,6 +585,42 @@ if ( ! function_exists( 'wpvr_render_scene_info_row' ) ) {
                         pano.style.removeProperty("--wpvr-scene-info-height");
                     }
                 }
+
+                function attachViewer(viewer) {
+                    if (!viewer || viewer._wpvrSceneInfoBound) return;
+                    viewer._wpvrSceneInfoBound = true;
+                    viewer.on("scenechange", function () {
+                        syncSceneInfo();
+                    });
+                    viewer.on("load", function () {
+                        pano.classList.add("wpvr-panorama-loaded");
+                        syncSceneInfo();
+                    });
+                    if (typeof viewer.isLoaded === "function" && viewer.isLoaded()) {
+                        pano.classList.add("wpvr-panorama-loaded");
+                        syncSceneInfo();
+                    }
+                }
+
+                if (window.wpvrViewers && window.wpvrViewers[pano.id]) {
+                    attachViewer(window.wpvrViewers[pano.id]);
+                }
+                document.addEventListener("wpvr:viewer-ready", function (e) {
+                    if (e.detail && e.detail.containerId === pano.id && e.detail.viewer) {
+                        attachViewer(e.detail.viewer);
+                    }
+                });
+
+                var checkPanoInterval = setInterval(function () {
+                    var v = (window.wpvrViewers && window.wpvrViewers[pano.id])
+                        || window["panoshow" + pano.id.replace(/^pano/, "")]
+                        || window["panoshow"];
+                    if (v && typeof v.getScene === "function") {
+                        attachViewer(v);
+                        clearInterval(checkPanoInterval);
+                    }
+                }, 100);
+                setTimeout(function () { clearInterval(checkPanoInterval); }, 5000);
 
                 var observer = new MutationObserver(syncSceneInfo);
                 observer.observe(pano, { childList: true, subtree: true, characterData: true });

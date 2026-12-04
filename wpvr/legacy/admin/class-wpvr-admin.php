@@ -290,7 +290,8 @@ class Wpvr_Admin {
             wp_enqueue_script('wpvr-icon-picker', $asset_url . 'lib/jquery.fonticonpicker.min.js', array(), true);
             wp_enqueue_script('panellium-js', $asset_url . 'lib/pannellum/src/js/pannellum.js', array(), true);
             wp_enqueue_script('panelliumlib-js', $asset_url . 'lib/pannellum/src/js/libpannellum.js', array(), true);
-            wp_enqueue_script('videojs-js', $asset_url . 'js/video.js', array('jquery'), true);
+            wp_enqueue_script( 'videojs-js', plugin_dir_url( __FILE__ ) . '../public/js/video.js', array( 'jquery' ), $this->version, false );
+            wp_add_inline_script( 'videojs-js', 'if (window.videojs && window.videojs.options) { window.videojs.options.autoSetup = false; }', 'after' );
             wp_enqueue_script('panelliumvid-js', $asset_url . 'lib/pannellum/src/js/videojs-pannellum-plugin.js', array(), true);
             wp_enqueue_script('jquery-repeater', $asset_url . 'js/jquery.repeater.min.js', array('jquery'), true);
             wp_enqueue_script('icon-picker', $asset_url . 'lib/jquery.fonticonpicker.min.js', array(), true);

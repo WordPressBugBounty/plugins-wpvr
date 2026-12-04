@@ -143,6 +143,7 @@ class Wpvr_Public {
             foreach ($allowed_pages_modified as $value) {
                 if ($value && strpos($current_url, $value) !== false) {
                     wp_enqueue_script('videojs-js',      plugin_dir_url(__FILE__) . 'js/video.js',                                        array(),                                                                   $this->version, true);
+                    wp_add_inline_script( 'videojs-js', 'if (window.videojs && window.videojs.options) { window.videojs.options.autoSetup = false; }', 'after' );
                     wp_enqueue_script('videojsvr-js',    plugin_dir_url(__FILE__) . 'lib/videojs-vr/videojs-vr.js',                        array('videojs-js'),                                                       $this->version, true);
                     wp_enqueue_script('panellium-js',    plugin_dir_url(__FILE__) . 'lib/pannellum/src/js/pannellum.js',                    array(),                                                                   $this->version, true);
                     wp_enqueue_script('panelliumlib-js', plugin_dir_url(__FILE__) . 'lib/pannellum/src/js/libpannellum.js',                 array('panellium-js'),                                                     $this->version, true);
@@ -306,7 +307,11 @@ if ( ! function_exists( 'wpvr_enqueue_frontend_scripts' ) ) {
         wp_enqueue_script( 'wpvr',            $base . 'js/wpvr-public.js',                    array('jquery', 'jquery_cookie', 'wpvr-stickers'), $ver, true );
 
         if ( $type === 'video' ) {
+            $should_add_auto_setup = ! wp_script_is( 'videojs-js', 'enqueued' );
             wp_enqueue_script( 'videojs-js',      $base . 'js/video.js',                                       array(),                                                                 $ver, true );
+            if ( $should_add_auto_setup ) {
+                wp_add_inline_script( 'videojs-js', 'if (window.videojs && window.videojs.options) { window.videojs.options.autoSetup = false; }', 'after' );
+            }
             wp_enqueue_script( 'videojsvr-js',    $base . 'lib/videojs-vr/videojs-vr.js',                      array('videojs-js'),                                                     $ver, true );
             wp_enqueue_script( 'panelliumvid-js', $base . 'lib/pannellum/src/js/videojs-pannellum-plugin.js',  array('videojs-js', 'videojsvr-js', 'panellium-js', 'panelliumlib-js'), $ver, true );
         }

@@ -38,6 +38,9 @@ class Bootstrap {
         // Frontend text overlay layers.
         Frontend\TextOverlayRenderer::init();
 
+        // Frontend navigation bar layers.
+        Frontend\NavigationBarRenderer::init();
+
         // New tour editor admin UI.
         new Admin\Admin();
 

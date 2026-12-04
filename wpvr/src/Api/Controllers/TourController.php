@@ -85,6 +85,28 @@ class TourController implements ControllerInterface {
             ],
         ] );
 
+        register_rest_route( self::NAMESPACE, '/modal-preview', [
+            [
+                'methods'             => 'GET',
+                'callback'            => [ $this, 'get_modal_preview' ],
+                'permission_callback' => [ $this, 'modal_preview_permission_check' ],
+                'args'                => [
+                    'type' => [
+                        'type'              => 'string',
+                        'required'          => true,
+                        'validate_callback' => 'rest_validate_request_arg',
+                        'sanitize_callback' => 'sanitize_text_field',
+                    ],
+                    'id'   => [
+                        'type'              => 'integer',
+                        'required'          => true,
+                        'validate_callback' => 'rest_validate_request_arg',
+                        'sanitize_callback' => 'absint',
+                    ],
+                ],
+            ],
+        ] );
+
     }
 
     public function create( WP_REST_Request $request ): WP_REST_Response {
@@ -246,5 +268,80 @@ class TourController implements ControllerInterface {
 
     public function ui_mode_permission_check(): bool {
         return current_user_can( 'manage_options' );
+    }
+
+    public function get_modal_preview( WP_REST_Request $request ): WP_REST_Response {
+        $type = sanitize_text_field( (string) $request->get_param( 'type' ) );
+        $id   = absint( $request->get_param( 'id' ) );
+
+        if ( ! $id ) {
+            return new WP_REST_Response( [ 'html' => '' ], 200 );
+        }
+
+        $html = '';
+
+        if ( $type === 'fluent_form' ) {
+            if ( defined( 'FLUENTFORM' ) && function_exists( 'do_shortcode' ) ) {
+                $html = do_shortcode( '[fluentform id="' . $id . '"]' );
+                if ( class_exists( '\FluentForm\App\Helpers\Helper' ) ) {
+                    $styler_css = (string) \FluentForm\App\Helpers\Helper::getFormMeta( $id, '_ff_form_styler_css', '' );
+                    if ( ! empty( $styler_css ) ) {
+                        $html .= '<style>' . $styler_css . '</style>';
+                    }
+                    $custom_css = (string) \FluentForm\App\Helpers\Helper::getFormMeta( $id, '_custom_form_css', '' );
+                    if ( ! empty( $custom_css ) ) {
+                        $custom_css = str_replace( [ '{form_id}', 'FF_ID' ], (string) $id, $custom_css );
+                        $html      .= '<style>' . $custom_css . '</style>';
+                    }
+                }
+            }
+            if ( empty( $html ) ) {
+                $html = '<div class="wpvr-navbar-modal-empty-notice"><p>' . esc_html__( 'Fluent Form not found or inactive.', 'wpvr' ) . '</p></div>';
+            }
+        } elseif ( $type === 'wc_product' ) {
+            if ( class_exists( 'WooCommerce' ) && function_exists( 'wc_get_product' ) ) {
+                $product = wc_get_product( $id );
+                if ( is_object( $product ) ) {
+                    $post_thumbnail_id = $product->get_image_id();
+                    $woo_product_img   = $post_thumbnail_id ? wp_get_attachment_image( $post_thumbnail_id, 'medium' ) : '';
+                    $product_permalink = esc_url( (string) $product->get_permalink() );
+                    $product_title     = esc_html( (string) $product->get_title() );
+                    $add_to_cart_btn   = function_exists( 'do_shortcode' ) ? do_shortcode( '[add_to_cart id="' . $id . '" style="border:none;padding:0;"]' ) : '';
+
+                    ob_start();
+                    ?>
+                    <div class="wpvr-navbar-modal-product">
+                        <?php if ( ! empty( $woo_product_img ) ) : ?>
+                            <div class="wpvr-navbar-modal-product__image">
+                                <a href="<?php echo $product_permalink; ?>" target="_blank" rel="noopener noreferrer">
+                                    <?php echo $woo_product_img; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                                </a>
+                            </div>
+                        <?php endif; ?>
+                        <div class="wpvr-navbar-modal-product__details">
+                            <a href="<?php echo $product_permalink; ?>" target="_blank" rel="noopener noreferrer" class="wpvr-navbar-modal-product__title">
+                                <h3><?php echo $product_title; ?></h3>
+                            </a>
+                            <div class="wpvr-navbar-modal-product__cart">
+                                <?php echo $add_to_cart_btn; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+                            </div>
+                        </div>
+                    </div>
+                    <?php
+                    $html = ob_get_clean();
+                }
+            }
+            if ( empty( $html ) ) {
+                $html = '<div class="wpvr-navbar-modal-empty-notice"><p>' . esc_html__( 'Product not found or WooCommerce is inactive.', 'wpvr' ) . '</p></div>';
+            }
+        }
+
+        return new WP_REST_Response( [ 'html' => $html ], 200 );
+    }
+
+    public function modal_preview_permission_check(): bool {
+        $post_type_obj = get_post_type_object( 'wpvr_item' );
+        $cap           = $post_type_obj ? $post_type_obj->cap->edit_posts : 'edit_wpvr_tours';
+        return current_user_can( $cap ) || current_user_can( 'manage_options' );
     }
 }

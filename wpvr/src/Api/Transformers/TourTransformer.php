@@ -4,6 +4,10 @@ namespace RexTheme\WPVR\Api\Transformers;
 
 use RexTheme\WPVR\Api\Contracts\TransformerInterface;
 use RexTheme\WPVR\Content\VideoSource;
+use RexTheme\WPVR\Content\CssColor;
+use RexTheme\WPVR\Content\CssValue;
+use RexTheme\WPVR\Content\NavbarDefaults;
+use RexTheme\WPVR\Content\NavbarGroups;
 use RexTheme\WPVR\Content\TextOverlayContent;
 
 class TourTransformer implements TransformerInterface {
@@ -608,10 +612,10 @@ class TourTransformer implements TransformerInterface {
                 'pitch'         => isset( $hotspot['hotspot-pitch'] ) ? (float) $hotspot['hotspot-pitch'] : 0,
                 'yaw'           => isset( $hotspot['hotspot-yaw'] ) ? (float) $hotspot['hotspot-yaw'] : 0,
                 'text'          => $hotspot['hotspot-title'] ?? '',
-                'content'       => $hotspot['hotspot-content'] ?? '',
+                'content'       => TextOverlayContent::absolutize_editor_urls( (string) ( $hotspot['hotspot-content'] ?? '' ) ),
                 'url'           => $hotspot['hotspot-url'] ?? '',
                 'urlOpen'       => $hotspot['hotspot-url-open'] ?? 'off',
-                'hover'         => $hotspot['hotspot-hover'] ?? '',
+                'hover'         => TextOverlayContent::absolutize_editor_urls( (string) ( $hotspot['hotspot-hover'] ?? '' ) ),
                 'targetSceneId' => $hotspot['hotspot-scene'] ?? '',
                 'customClass'   => $hotspot['hotspot-customclass'] ?? '',
                 'fluentFormId'  => isset( $hotspot['fluent-form-id'] ) ? (string) $hotspot['fluent-form-id'] : '',
@@ -740,6 +744,9 @@ class TourTransformer implements TransformerInterface {
             $hover = function_exists( 'sanitize_content_preserve_styles' )
                 ? sanitize_content_preserve_styles( $raw_hover, false )
                 : wp_kses_post( $raw_hover );
+
+            $content = TextOverlayContent::absolutize_editor_urls( (string) $content );
+            $hover   = TextOverlayContent::absolutize_editor_urls( (string) $hover );
 
             $hs = [
                 'hotspot-id'          => $hotspot['id'] ?? wp_generate_uuid4(),
@@ -1005,51 +1012,7 @@ class TourTransformer implements TransformerInterface {
             if ( ! is_array( $item ) ) {
                 continue;
             }
-            $overlays[] = [
-                'id'         => (string) ( $item['id'] ?? ( 'overlay_' . wp_generate_uuid4() ) ),
-                'name'       => sanitize_text_field( (string) ( $item['name'] ?? 'Text Overlay Layer' ) ),
-                'enabled'    => ! isset( $item['enabled'] ) || ! empty( $item['enabled'] ),
-                'template'   => in_array( $item['template'] ?? '', [ 'left', 'right', 'top', 'bottom', 'custom' ], true ) ? $item['template'] : '',
-                'bgColor'    => sanitize_hex_color( $item['bgColor'] ?? '' ) ?: '#281E19',
-                'bgOpacity'  => isset( $item['bgOpacity'] ) ? (float) $item['bgOpacity'] : 55,
-                'blur'       => isset( $item['blur'] ) ? (float) $item['blur'] : 14,
-                'brightness' => isset( $item['brightness'] ) ? (float) $item['brightness'] : 85,
-                'text'       => TextOverlayContent::sanitize( (string) ( $item['text'] ?? '' ) ),
-                'showClose'  => ! isset( $item['showClose'] ) || ! empty( $item['showClose'] ),
-                'color'      => sanitize_hex_color( $item['color'] ?? '' ) ?: '#ffffff',
-                'fontSize'   => isset( $item['fontSize'] ) ? (int) $item['fontSize'] : 18,
-                'fontWeight' => in_array( $item['fontWeight'] ?? '', [ 'normal', 'bold' ], true ) ? $item['fontWeight'] : 'normal',
-                'fontStyle'  => in_array( $item['fontStyle'] ?? '', [ 'normal', 'italic' ], true ) ? $item['fontStyle'] : 'normal',
-                'textAlign'  => in_array( $item['textAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $item['textAlign'] : 'left',
-                'width'      => isset( $item['width'] ) ? (float) $item['width'] : ( isset( $item['position']['width'] ) ? (float) $item['position']['width'] : 75 ),
-                'position'   => [
-                    'x'     => isset( $item['position']['x'] ) ? (float) $item['position']['x'] : 10,
-                    'y'     => isset( $item['position']['y'] ) ? (float) $item['position']['y'] : 15,
-                    'width' => isset( $item['position']['width'] ) ? (float) $item['position']['width'] : ( isset( $item['width'] ) ? (float) $item['width'] : 75 ),
-                ],
-                'containerRect' => isset( $item['containerRect'] ) && is_array( $item['containerRect'] ) ? [
-                    'top'    => isset( $item['containerRect']['top'] ) ? (float) $item['containerRect']['top'] : 20,
-                    'left'   => isset( $item['containerRect']['left'] ) ? (float) $item['containerRect']['left'] : 20,
-                    'width'  => isset( $item['containerRect']['width'] ) ? (float) $item['containerRect']['width'] : 60,
-                    'height' => isset( $item['containerRect']['height'] ) ? (float) $item['containerRect']['height'] : 60,
-                ] : null,
-                'borderRadius' => isset( $item['borderRadius'] ) && is_array( $item['borderRadius'] ) ? [
-                    'topLeft'     => isset( $item['borderRadius']['topLeft'] ) ? (float) $item['borderRadius']['topLeft'] : 0,
-                    'topRight'    => isset( $item['borderRadius']['topRight'] ) ? (float) $item['borderRadius']['topRight'] : 0,
-                    'bottomRight' => isset( $item['borderRadius']['bottomRight'] ) ? (float) $item['borderRadius']['bottomRight'] : 0,
-                    'bottomLeft'  => isset( $item['borderRadius']['bottomLeft'] ) ? (float) $item['borderRadius']['bottomLeft'] : 0,
-                ] : ( isset( $item['borderRadius'] ) && is_numeric( $item['borderRadius'] ) ? [
-                    'topLeft'     => (float) $item['borderRadius'],
-                    'topRight'    => (float) $item['borderRadius'],
-                    'bottomRight' => (float) $item['borderRadius'],
-                    'bottomLeft'  => (float) $item['borderRadius'],
-                ] : [
-                    'topLeft'     => 0,
-                    'topRight'    => 0,
-                    'bottomRight' => 0,
-                    'bottomLeft'  => 0,
-                ] ),
-            ];
+            $overlays[] = $this->sanitize_overlay_layer( $item, (string) ( $item['id'] ?? ( 'overlay_' . wp_generate_uuid4() ) ) );
         }
         return array_slice( $overlays, 0, 5 );
     }
@@ -1060,52 +1023,362 @@ class TourTransformer implements TransformerInterface {
             if ( ! is_array( $item ) ) {
                 continue;
             }
-            $overlays[] = [
-                'id'         => sanitize_text_field( (string) ( $item['id'] ?? '' ) ),
-                'name'       => sanitize_text_field( (string) ( $item['name'] ?? 'Text Overlay Layer' ) ),
-                'enabled'    => ! isset( $item['enabled'] ) || ! empty( $item['enabled'] ),
-                'template'   => in_array( $item['template'] ?? '', [ 'left', 'right', 'top', 'bottom', 'custom' ], true ) ? $item['template'] : '',
-                'bgColor'    => sanitize_hex_color( $item['bgColor'] ?? '' ) ?: '#281E19',
-                'bgOpacity'  => isset( $item['bgOpacity'] ) ? (float) $item['bgOpacity'] : 55,
-                'blur'       => isset( $item['blur'] ) ? (float) $item['blur'] : 14,
-                'brightness' => isset( $item['brightness'] ) ? (float) $item['brightness'] : 85,
-                'text'       => TextOverlayContent::sanitize( (string) ( $item['text'] ?? '' ) ),
-                'showClose'  => ! isset( $item['showClose'] ) || ! empty( $item['showClose'] ),
-                'color'      => sanitize_hex_color( $item['color'] ?? '' ) ?: '#ffffff',
-                'fontSize'   => isset( $item['fontSize'] ) ? (int) $item['fontSize'] : 18,
-                'fontWeight' => in_array( $item['fontWeight'] ?? '', [ 'normal', 'bold' ], true ) ? $item['fontWeight'] : 'normal',
-                'fontStyle'  => in_array( $item['fontStyle'] ?? '', [ 'normal', 'italic' ], true ) ? $item['fontStyle'] : 'normal',
-                'textAlign'  => in_array( $item['textAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $item['textAlign'] : 'left',
-                'width'      => isset( $item['width'] ) ? (float) $item['width'] : ( isset( $item['position']['width'] ) ? (float) $item['position']['width'] : 75 ),
-                'position'   => [
-                    'x'     => isset( $item['position']['x'] ) ? (float) $item['position']['x'] : 10,
-                    'y'     => isset( $item['position']['y'] ) ? (float) $item['position']['y'] : 15,
-                    'width' => isset( $item['position']['width'] ) ? (float) $item['position']['width'] : ( isset( $item['width'] ) ? (float) $item['width'] : 75 ),
-                ],
-                'containerRect' => isset( $item['containerRect'] ) && is_array( $item['containerRect'] ) ? [
-                    'top'    => isset( $item['containerRect']['top'] ) ? (float) $item['containerRect']['top'] : 20,
-                    'left'   => isset( $item['containerRect']['left'] ) ? (float) $item['containerRect']['left'] : 20,
-                    'width'  => isset( $item['containerRect']['width'] ) ? (float) $item['containerRect']['width'] : 60,
-                    'height' => isset( $item['containerRect']['height'] ) ? (float) $item['containerRect']['height'] : 60,
-                ] : null,
-                'borderRadius' => isset( $item['borderRadius'] ) && is_array( $item['borderRadius'] ) ? [
-                    'topLeft'     => isset( $item['borderRadius']['topLeft'] ) ? (float) $item['borderRadius']['topLeft'] : 0,
-                    'topRight'    => isset( $item['borderRadius']['topRight'] ) ? (float) $item['borderRadius']['topRight'] : 0,
-                    'bottomRight' => isset( $item['borderRadius']['bottomRight'] ) ? (float) $item['borderRadius']['bottomRight'] : 0,
-                    'bottomLeft'  => isset( $item['borderRadius']['bottomLeft'] ) ? (float) $item['borderRadius']['bottomLeft'] : 0,
-                ] : ( isset( $item['borderRadius'] ) && is_numeric( $item['borderRadius'] ) ? [
-                    'topLeft'     => (float) $item['borderRadius'],
-                    'topRight'    => (float) $item['borderRadius'],
-                    'bottomRight' => (float) $item['borderRadius'],
-                    'bottomLeft'  => (float) $item['borderRadius'],
-                ] : [
-                    'topLeft'     => 0,
-                    'topRight'    => 0,
-                    'bottomRight' => 0,
-                    'bottomLeft'  => 0,
-                ] ),
-            ];
+            $overlays[] = $this->sanitize_overlay_layer( $item, sanitize_text_field( (string) ( $item['id'] ?? '' ) ) );
         }
         return array_slice( $overlays, 0, 5 );
+    }
+
+    /**
+     * One scene layer, for both REST directions (NB-20). Each type keeps the shared
+     * keys plus its own: a navbar no longer stores text-overlay fields and a text
+     * overlay no longer stores navbar fields. Every kept key is sanitized as before.
+     *
+     * @param array  $item Raw layer.
+     * @param string $id   Layer id (each direction has its own fallback).
+     *
+     * @return array
+     */
+    protected function sanitize_overlay_layer( array $item, string $id ): array {
+        $is_nav = NavbarDefaults::is_navbar_layer( $item ); // by type, not name (NB-15)
+
+        if ( $is_nav ) {
+            // One shape for every navbar: groups, with the logo as a Branding item (NB-31).
+            $item = NavbarGroups::to_groups( array_merge( $item, [ 'id' => $id ] ) );
+            // A navbar's template only tells the editor "left bar"; it follows position so
+            // the editor (position || template) and the frontend (position) agree. The oldest
+            // navbars stored only a template, so it fills a missing position.
+            $position = in_array( $item['position'] ?? '', [ 'left', 'top' ], true )
+                ? $item['position']
+                : ( ( $item['template'] ?? '' ) === 'left' ? 'left' : NavbarDefaults::get( 'navbar.position' ) );
+
+            $navbar = [
+                'id'         => $id,
+                'name'       => sanitize_text_field( (string) ( $item['name'] ?? NavbarDefaults::get( 'navbar.name' ) ) ),
+                'type'       => 'navigation-bar',
+                'enabled'    => ! isset( $item['enabled'] ) || ! empty( $item['enabled'] ),
+                'template'   => $position,
+                'bgColor'    => CssColor::sanitize( $item['bgColor'] ?? '', (string) NavbarDefaults::get( 'navbar.bgColor' ) ),
+                'bgOpacity'  => isset( $item['bgOpacity'] ) ? (float) $item['bgOpacity'] : NavbarDefaults::get( 'navbar.bgOpacity' ),
+                'blur'       => isset( $item['blur'] ) ? (float) $item['blur'] : NavbarDefaults::get( 'navbar.blur' ),
+                'brightness' => isset( $item['brightness'] ) ? (float) $item['brightness'] : NavbarDefaults::get( 'navbar.brightness' ),
+                'position'   => $position,
+                'borderRadius' => $this->sanitize_corner_radii_field( $item['borderRadius'] ?? null, NavbarDefaults::get( 'navbar.borderRadius' ) ),
+                'padding'      => $this->sanitize_box_sides_field( $item['padding'] ?? null, NavbarDefaults::get( 'navbar.padding' ) ),
+                'margin'       => $this->sanitize_box_sides_field( $item['margin'] ?? null, NavbarDefaults::get( 'navbar.margin' ) ),
+                'navWidth'         => isset( $item['navWidth'] ) ? max( 10, min( 100, (float) $item['navWidth'] ) ) : NavbarDefaults::get( 'navbar.navWidth' ),
+                'navHeight'        => isset( $item['navHeight'] ) ? max( 10, min( 100, (float) $item['navHeight'] ) ) : NavbarDefaults::get( 'navbar.navHeight' ),
+                'navPosX'          => isset( $item['navPosX'] ) ? max( 0, min( 100, (float) $item['navPosX'] ) ) : NavbarDefaults::get( 'navbar.navPosX' ),
+                'navPosY'          => isset( $item['navPosY'] ) ? max( 0, min( 100, (float) $item['navPosY'] ) ) : NavbarDefaults::get( 'navbar.navPosY' ),
+                'leftNavWidth'     => isset( $item['leftNavWidth'] ) ? max( 10, min( 800, (float) $item['leftNavWidth'] ) ) : NavbarDefaults::get( 'navbar.leftNavWidth' ),
+                'leftNavWidthUnit' => in_array( $item['leftNavWidthUnit'] ?? '', [ 'px', '%' ], true ) ? $item['leftNavWidthUnit'] : NavbarDefaults::get( 'navbar.leftNavWidthUnit' ),
+                'itemGap'          => isset( $item['itemGap'] ) ? max( 0, min( 100, (float) $item['itemGap'] ) ) : NavbarDefaults::get( 'navbar.itemGap' ),
+                'groups'           => $item['groups'], // cleaned by NavbarGroups::to_groups() (NB-31)
+                'groupAlignment'   => $item['groupAlignment'], // start | center | end | space-between, checked by to_groups()
+                'itemTextAlign'    => in_array( $item['itemTextAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $item['itemTextAlign'] : NavbarDefaults::get( 'navbar.itemTextAlign' ),
+                'overflowMode'     => in_array( $item['overflowMode'] ?? '', [ 'more', 'scroll' ], true ) ? $item['overflowMode'] : NavbarDefaults::get( 'navbar.overflowMode' ),
+                'moreLabel'        => sanitize_text_field( (string) ( $item['moreLabel'] ?? NavbarDefaults::get( 'navbar.moreLabel' ) ) ) ?: (string) NavbarDefaults::get( 'navbar.moreLabel' ),
+                'items'            => $this->sanitize_navbar_items( $item['items'] ?? [] ),
+                'isDefault'        => NavbarDefaults::is_default_navbar( $item ), // one flag (NB-28)
+            ];
+            // Shared item style (UX-01b): only written when the editor sent it.
+            if ( isset( $item['itemStyle'] ) && is_array( $item['itemStyle'] ) ) {
+                $navbar['itemStyle'] = $this->sanitize_navbar_item_style( $item['itemStyle'] );
+            }
+            return $navbar;
+        }
+
+        return [
+            'id'         => $id,
+            'name'       => sanitize_text_field( (string) ( $item['name'] ?? 'Text Overlay Layer' ) ),
+            'type'       => 'text-overlay',
+            'enabled'    => ! isset( $item['enabled'] ) || ! empty( $item['enabled'] ),
+            'template'   => in_array( $item['template'] ?? '', [ 'left', 'right', 'top', 'bottom', 'custom' ], true ) ? $item['template'] : '',
+            'bgColor'    => sanitize_hex_color( $item['bgColor'] ?? '' ) ?: '#281E19',
+            'bgOpacity'  => isset( $item['bgOpacity'] ) ? (float) $item['bgOpacity'] : 55,
+            'blur'       => isset( $item['blur'] ) ? (float) $item['blur'] : 14,
+            'brightness' => isset( $item['brightness'] ) ? (float) $item['brightness'] : 85,
+            'text'       => TextOverlayContent::sanitize( (string) ( $item['text'] ?? '' ) ),
+            'showClose'  => ! isset( $item['showClose'] ) || ! empty( $item['showClose'] ),
+            'color'      => sanitize_hex_color( $item['color'] ?? '' ) ?: '#ffffff',
+            'fontSize'   => isset( $item['fontSize'] ) ? (int) $item['fontSize'] : 18,
+            'fontWeight' => in_array( $item['fontWeight'] ?? '', [ 'normal', 'bold' ], true ) ? $item['fontWeight'] : 'normal',
+            'fontStyle'  => in_array( $item['fontStyle'] ?? '', [ 'normal', 'italic' ], true ) ? $item['fontStyle'] : 'normal',
+            'textAlign'  => in_array( $item['textAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $item['textAlign'] : 'left',
+            'width'      => isset( $item['width'] ) ? (float) $item['width'] : ( isset( $item['position']['width'] ) ? (float) $item['position']['width'] : 75 ),
+            'position'   => [
+                'x'     => isset( $item['position']['x'] ) ? (float) $item['position']['x'] : 10,
+                'y'     => isset( $item['position']['y'] ) ? (float) $item['position']['y'] : 15,
+                'width' => isset( $item['position']['width'] ) ? (float) $item['position']['width'] : ( isset( $item['width'] ) ? (float) $item['width'] : 75 ),
+            ],
+            'containerRect' => isset( $item['containerRect'] ) && is_array( $item['containerRect'] ) ? [
+                'top'    => isset( $item['containerRect']['top'] ) ? (float) $item['containerRect']['top'] : 20,
+                'left'   => isset( $item['containerRect']['left'] ) ? (float) $item['containerRect']['left'] : 20,
+                'width'  => isset( $item['containerRect']['width'] ) ? (float) $item['containerRect']['width'] : 60,
+                'height' => isset( $item['containerRect']['height'] ) ? (float) $item['containerRect']['height'] : 60,
+            ] : null,
+            'borderRadius' => $this->sanitize_corner_radii_field( $item['borderRadius'] ?? null, 0 ),
+        ];
+    }
+
+    /**
+     * @param mixed           $val     Stored value: per-side array or one number.
+     * @param float|int|array $default One number, or a per-side array ( top, right, bottom, left ).
+     */
+    protected function sanitize_box_sides_field( $val, $default = 0 ): array {
+        $sides = [ 'top', 'right', 'bottom', 'left' ];
+        $out   = [];
+        foreach ( $sides as $side ) {
+            $d = is_array( $default ) ? ( $default[ $side ] ?? 0 ) : $default;
+            if ( is_array( $val ) ) {
+                $v = $val[ $side ] ?? $d;
+            } else {
+                $v = is_numeric( $val ) ? $val : $d;
+            }
+            $out[ $side ] = max( 0, min( 300, (float) $v ) );
+        }
+        return $out;
+    }
+
+    /**
+     * @param mixed           $val     Stored value: per-corner array or one number.
+     * @param float|int|array $default One number, or a per-corner array ( topLeft, topRight, bottomRight, bottomLeft ).
+     */
+    protected function sanitize_corner_radii_field( $val, $default = 0 ): array {
+        $corners = [ 'topLeft', 'topRight', 'bottomRight', 'bottomLeft' ];
+        $out     = [];
+        foreach ( $corners as $corner ) {
+            $d = is_array( $default ) ? ( $default[ $corner ] ?? 0 ) : $default;
+            if ( is_array( $val ) ) {
+                $v = $val[ $corner ] ?? $d;
+            } else {
+                $v = is_numeric( $val ) ? $val : $d;
+            }
+            $out[ $corner ] = max( 0, min( 300, (float) $v ) );
+        }
+        return $out;
+    }
+
+    /**
+     * @param mixed $branding Raw branding.
+     * @param bool  $is_nav   False for text overlays, which also carry an (unused) branding
+     *                        block; they keep the old empty `text` default so their stored
+     *                        data does not change (NB-11 touches the navbar side only).
+     */
+    protected function sanitize_navbar_branding( $branding, bool $is_nav = true ): array {
+        if ( ! is_array( $branding ) ) {
+            $branding = [];
+        }
+
+        // Legacy keys `logoUrl` / `logoWidth` (old editor templates) are read as fallbacks.
+        // `align` is never read: nothing ever showed it (NB-08).
+        $image_url = $branding['imageUrl'] ?? '';
+        if ( '' === (string) $image_url && ! empty( $branding['logoUrl'] ) ) {
+            $image_url = $branding['logoUrl'];
+        }
+        $image_width = $branding['imageWidth'] ?? ( $branding['logoWidth'] ?? NavbarDefaults::get( 'branding.imageWidth' ) );
+
+        // Resolve alignment once: `alignment` wins, `imageAlign` is the fallback.
+        $alignment = NavbarDefaults::get( 'branding.alignment' );
+        foreach ( [ $branding['alignment'] ?? null, $branding['imageAlign'] ?? null ] as $candidate ) {
+            if ( in_array( $candidate, [ 'left', 'center', 'right' ], true ) ) {
+                $alignment = $candidate;
+                break;
+            }
+        }
+
+        return [
+            'type'        => in_array( $branding['type'] ?? '', [ 'text', 'image' ], true ) ? $branding['type'] : NavbarDefaults::get( 'branding.type' ),
+            'text'        => sanitize_text_field( (string) ( $branding['text'] ?? ( $is_nav ? NavbarDefaults::get( 'branding.text' ) : '' ) ) ),
+            'textColor'   => CssColor::sanitize( $branding['textColor'] ?? '', (string) NavbarDefaults::get( 'branding.textColor' ) ),
+            'fontFamily'  => CssValue::font_family( sanitize_text_field( (string) ( $branding['fontFamily'] ?? NavbarDefaults::get( 'branding.fontFamily' ) ) ), (string) NavbarDefaults::get( 'branding.fontFamily' ) ), // NB-23
+            'fontSize'    => max( 8, min( 72, (float) ( $branding['fontSize'] ?? NavbarDefaults::get( 'branding.fontSize' ) ) ) ),
+            'fontWeight'  => in_array( $branding['fontWeight'] ?? '', [ 'normal', 'bold' ], true ) ? $branding['fontWeight'] : NavbarDefaults::get( 'branding.fontWeight' ),
+            'fontStyle'   => in_array( $branding['fontStyle'] ?? '', [ 'normal', 'italic' ], true ) ? $branding['fontStyle'] : NavbarDefaults::get( 'branding.fontStyle' ),
+            'imageUrl'    => esc_url_raw( (string) $image_url ),
+            'imageWidth'  => max( 10, min( 800, (float) $image_width ) ),
+            'imageHeight' => max( 10, min( 400, (float) ( $branding['imageHeight'] ?? NavbarDefaults::get( 'branding.imageHeight' ) ) ) ),
+            'alignment'   => $alignment,
+            // Deprecated mirror of `alignment`, kept so older readers stay correct.
+            'imageAlign'  => $alignment,
+            'padding'     => $this->sanitize_box_sides_field( $branding['padding'] ?? null, NavbarDefaults::get( 'branding.padding' ) ),
+            'margin'      => $this->sanitize_box_sides_field( $branding['margin'] ?? null, NavbarDefaults::get( 'branding.margin' ) ),
+        ];
+    }
+
+    protected function sanitize_navbar_items( $items ): array {
+        if ( ! is_array( $items ) ) {
+            return [];
+        }
+
+        $sanitized = [];
+        foreach ( $items as $it ) {
+            if ( ! is_array( $it ) ) {
+                continue;
+            }
+
+            $sanitized[] = [
+                'id'             => sanitize_text_field( (string) ( $it['id'] ?? ( 'nav_item_' . wp_generate_uuid4() ) ) ),
+                'label'          => sanitize_text_field( (string) ( $it['label'] ?? NavbarDefaults::get( 'item.label' ) ) ),
+                'type'           => in_array( $it['type'] ?? '', [ 'scene', 'link', 'modal', 'branding' ], true ) ? $it['type'] : NavbarDefaults::get( 'item.type' ),
+                'targetSceneId'  => sanitize_text_field( (string) ( $it['targetSceneId'] ?? '' ) ),
+                'url'            => esc_url_raw( (string) ( $it['url'] ?? '' ) ),
+                'target'         => in_array( $it['target'] ?? '', [ '_self', '_blank' ], true ) ? $it['target'] : NavbarDefaults::get( 'item.target' ),
+                'groupId'        => sanitize_text_field( (string) ( $it['groupId'] ?? '' ) ), // checked against the groups by to_groups() (NB-31)
+                'modal'          => $this->sanitize_navbar_item_modal( $it['modal'] ?? [] ),
+            ] + $this->sanitize_navbar_item_style( $it );
+
+            // A Branding item's logo settings (NB-31).
+            if ( NavbarGroups::is_branding_item( $it ) ) {
+                $sanitized[ count( $sanitized ) - 1 ]['branding'] = $this->sanitize_navbar_branding( $it['branding'] ?? [], true );
+            }
+
+            // Shared item style (UX-01b): only written when the editor sent it.
+            if ( isset( $it['styleOverrides'] ) ) {
+                $sanitized[ count( $sanitized ) - 1 ]['styleOverrides'] = $this->sanitize_style_overrides( $it['styleOverrides'] );
+            }
+        }
+
+        return array_slice( $sanitized, 0, (int) NavbarDefaults::get( 'limits.items', 30 ) ); // shown in the editor (NB-21)
+    }
+
+    /**
+     * Normalize a modal size to a percentage, with the same rule as
+     * NavigationBarRenderer: values from the old pixel field, empty values and
+     * anything else that is not a percentage become the default; bare numbers
+     * get a '%'. Runs on load and save, so old '560px' values reach the editor
+     * as '80%' without marking the tour dirty (NB-10).
+     *
+     * @param mixed  $raw     Stored value.
+     * @param string $default Default percentage, e.g. '80%'.
+     *
+     * @return string
+     */
+    protected function sanitize_modal_percent( $raw, string $default ): string {
+        // Tags stripped first as before; then only a real percentage passes (NB-23).
+        return CssValue::percent( sanitize_text_field( (string) $raw ), $default );
+    }
+
+    /**
+     * Sanitize modal dialog configuration for a navigation bar item.
+     *
+     * @param mixed $modal Raw modal data.
+     *
+     * @return array Sanitized modal data.
+     */
+    /**
+     * The 17 item style keys, sanitised with the item defaults (shared by item
+     * values and the navbar's shared item style, UX-01b).
+     *
+     * @param array $it Item (or shared style) data.
+     *
+     * @return array
+     */
+    protected function sanitize_navbar_item_style( array $it ): array {
+        return [
+                    'textColor'      => CssColor::sanitize( $it['textColor'] ?? '', (string) NavbarDefaults::get( 'item.textColor' ) ),
+                    'hoverTextColor' => CssColor::sanitize( $it['hoverTextColor'] ?? '', (string) NavbarDefaults::get( 'item.hoverTextColor' ) ),
+                    'bgColor'        => CssColor::sanitize( $it['bgColor'] ?? NavbarDefaults::get( 'item.bgColor' ), (string) NavbarDefaults::get( 'item.bgColor' ) ),
+                    'hoverBgColor'   => CssColor::sanitize( $it['hoverBgColor'] ?? NavbarDefaults::get( 'item.hoverBgColor' ), (string) NavbarDefaults::get( 'item.hoverBgColor' ) ),
+                    'fontFamily'     => CssValue::font_family( sanitize_text_field( (string) ( $it['fontFamily'] ?? NavbarDefaults::get( 'item.fontFamily' ) ) ), (string) NavbarDefaults::get( 'item.fontFamily' ) ), // NB-23
+                    'fontSize'       => max( 8, min( 48, (float) ( $it['fontSize'] ?? NavbarDefaults::get( 'item.fontSize' ) ) ) ),
+                    'fontWeight'     => in_array( $it['fontWeight'] ?? '', [ 'normal', 'bold' ], true ) ? $it['fontWeight'] : NavbarDefaults::get( 'item.fontWeight' ),
+                    'fontStyle'      => in_array( $it['fontStyle'] ?? '', [ 'normal', 'italic' ], true ) ? $it['fontStyle'] : NavbarDefaults::get( 'item.fontStyle' ),
+                    'textAlign'      => in_array( $it['textAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $it['textAlign'] : NavbarDefaults::get( 'item.textAlign' ),
+                    'borderWidth'    => max( 0, min( 20, (float) ( $it['borderWidth'] ?? NavbarDefaults::get( 'item.borderWidth' ) ) ) ),
+                    'borderStyle'    => in_array( $it['borderStyle'] ?? '', [ 'none', 'solid', 'dashed', 'dotted' ], true ) ? $it['borderStyle'] : NavbarDefaults::get( 'item.borderStyle' ),
+                    'borderColor'    => CssColor::sanitize( $it['borderColor'] ?? '', (string) NavbarDefaults::get( 'item.borderColor' ) ),
+                    'borderRadius'   => $this->sanitize_corner_radii_field( $it['borderRadius'] ?? null, NavbarDefaults::get( 'item.borderRadius' ) ),
+                    'padding'        => $this->sanitize_box_sides_field( $it['padding'] ?? null, NavbarDefaults::get( 'item.padding' ) ),
+                    'margin'         => $this->sanitize_box_sides_field( $it['margin'] ?? null, NavbarDefaults::get( 'item.margin' ) ),
+                    'width'          => CssValue::length( sanitize_text_field( (string) ( $it['width'] ?? NavbarDefaults::get( 'item.width' ) ) ), (string) NavbarDefaults::get( 'item.width' ) ), // NB-23
+                    'height'         => CssValue::length( sanitize_text_field( (string) ( $it['height'] ?? NavbarDefaults::get( 'item.height' ) ) ), (string) NavbarDefaults::get( 'item.height' ) ), // NB-23
+        ];
+    }
+
+    /**
+     * Style keys an item customises (UX-01b): known style keys only, each once.
+     *
+     * @param mixed $keys Raw list.
+     *
+     * @return string[]
+     */
+    protected function sanitize_style_overrides( $keys ): array {
+        if ( ! is_array( $keys ) ) {
+            return [];
+        }
+        $allowed = NavbarDefaults::item_style_keys();
+        $out     = [];
+        foreach ( $keys as $key ) {
+            if ( is_string( $key ) && in_array( $key, $allowed, true ) && ! in_array( $key, $out, true ) ) {
+                $out[] = $key;
+            }
+        }
+        return $out;
+    }
+
+    protected function sanitize_navbar_item_modal( $modal ): array {
+        if ( ! is_array( $modal ) ) {
+            $modal = [];
+        }
+
+        $animation  = is_array( $modal['animation'] ?? null ) ? $modal['animation'] : [];
+        $appearance = is_array( $modal['appearance'] ?? null ) ? $modal['appearance'] : [];
+        $header     = is_array( $modal['header'] ?? null ) ? $modal['header'] : [];
+        $body       = is_array( $modal['body'] ?? null ) ? $modal['body'] : [];
+        $footer     = is_array( $modal['footer'] ?? null ) ? $modal['footer'] : [];
+
+        return [
+            'animation'  => [
+                'type'      => in_array( $animation['type'] ?? '', [ 'slide-top', 'popup' ], true ) ? $animation['type'] : NavbarDefaults::get( 'modal.animation.type' ),
+                'speed'     => max( 100, min( 2000, (int) ( $animation['speed'] ?? NavbarDefaults::get( 'modal.animation.speed' ) ) ) ),
+                'fadeInOut' => ! isset( $animation['fadeInOut'] ) || ! empty( $animation['fadeInOut'] ),
+            ],
+            'appearance' => [
+                'maxWidth'             => $this->sanitize_modal_percent( $appearance['maxWidth'] ?? '', (string) NavbarDefaults::get( 'modal.appearance.maxWidth' ) ),
+                'maxHeight'            => $this->sanitize_modal_percent( $appearance['maxHeight'] ?? '', (string) NavbarDefaults::get( 'modal.appearance.maxHeight' ) ),
+                'bgColor'              => CssColor::sanitize( $appearance['bgColor'] ?? '', (string) NavbarDefaults::get( 'modal.appearance.bgColor' ) ),
+                'bgOpacity'            => isset( $appearance['bgOpacity'] ) ? max( 0, min( 100, (float) $appearance['bgOpacity'] ) ) : NavbarDefaults::get( 'modal.appearance.bgOpacity' ),
+                'blur'                 => isset( $appearance['blur'] ) ? max( 0, min( 40, (float) $appearance['blur'] ) ) : NavbarDefaults::get( 'modal.appearance.blur' ),
+                'brightness'           => isset( $appearance['brightness'] ) ? max( 0, min( 200, (float) $appearance['brightness'] ) ) : NavbarDefaults::get( 'modal.appearance.brightness' ),
+                'borderRadius'         => $this->sanitize_corner_radii_field( $appearance['borderRadius'] ?? null, NavbarDefaults::get( 'modal.appearance.borderRadius' ) ),
+                'borderWidth'          => isset( $appearance['borderWidth'] ) ? max( 0, min( 20, (float) $appearance['borderWidth'] ) ) : NavbarDefaults::get( 'modal.appearance.borderWidth' ),
+                'borderStyle'          => in_array( $appearance['borderStyle'] ?? '', [ 'none', 'solid', 'dashed', 'dotted' ], true ) ? $appearance['borderStyle'] : NavbarDefaults::get( 'modal.appearance.borderStyle' ),
+                'borderColor'          => CssColor::sanitize( $appearance['borderColor'] ?? NavbarDefaults::get( 'modal.appearance.borderColor' ), (string) NavbarDefaults::get( 'modal.appearance.borderColor' ) ),
+                'padding'              => $this->sanitize_box_sides_field( $appearance['padding'] ?? null, NavbarDefaults::get( 'modal.appearance.padding' ) ),
+                'closeOnBackdropClick' => ! isset( $appearance['closeOnBackdropClick'] ) || ! empty( $appearance['closeOnBackdropClick'] ),
+            ],
+            'header'     => [
+                'enabled'    => ! isset( $header['enabled'] ) || ! empty( $header['enabled'] ),
+                'text'       => sanitize_text_field( (string) ( $header['text'] ?? NavbarDefaults::get( 'modal.header.text' ) ) ),
+                'textColor'  => CssColor::sanitize( $header['textColor'] ?? '', (string) NavbarDefaults::get( 'modal.header.textColor' ) ),
+                'fontFamily' => CssValue::font_family( sanitize_text_field( (string) ( $header['fontFamily'] ?? NavbarDefaults::get( 'modal.header.fontFamily' ) ) ), (string) NavbarDefaults::get( 'modal.header.fontFamily' ) ), // NB-23
+                'fontSize'   => max( 10, min( 48, (float) ( $header['fontSize'] ?? NavbarDefaults::get( 'modal.header.fontSize' ) ) ) ),
+                'fontWeight' => in_array( $header['fontWeight'] ?? '', [ 'normal', 'bold' ], true ) ? $header['fontWeight'] : NavbarDefaults::get( 'modal.header.fontWeight' ),
+                'textAlign'  => in_array( $header['textAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $header['textAlign'] : NavbarDefaults::get( 'modal.header.textAlign' ),
+                'showClose'  => ! isset( $header['showClose'] ) || ! empty( $header['showClose'] ),
+                'closeColor' => CssColor::sanitize( $header['closeColor'] ?? '', (string) NavbarDefaults::get( 'modal.header.closeColor' ) ),
+            ],
+            'body'       => [
+                'contentType'  => in_array( $body['contentType'] ?? '', [ 'text', 'fluent_form', 'wc_product' ], true ) ? $body['contentType'] : NavbarDefaults::get( 'modal.body.contentType' ),
+                'content'      => TextOverlayContent::sanitize( (string) ( $body['content'] ?? NavbarDefaults::get( 'modal.body.content' ) ) ),
+                'fluentFormId' => isset( $body['fluentFormId'] ) && $body['fluentFormId'] !== '' ? (string) absint( $body['fluentFormId'] ) : '',
+                'productId'    => isset( $body['productId'] ) && $body['productId'] !== '' ? (string) absint( $body['productId'] ) : '',
+                'productName'  => sanitize_text_field( (string) ( $body['productName'] ?? '' ) ),
+                'textColor'    => CssColor::sanitize( $body['textColor'] ?? '', (string) NavbarDefaults::get( 'modal.body.textColor' ) ),
+                'fontSize'     => max( 10, min( 32, (float) ( $body['fontSize'] ?? NavbarDefaults::get( 'modal.body.fontSize' ) ) ) ),
+            ],
+            'footer'     => [
+                'enabled'           => ! empty( $footer['enabled'] ),
+                'text'              => sanitize_text_field( (string) ( $footer['text'] ?? NavbarDefaults::get( 'modal.footer.text' ) ) ),
+                'textColor'         => CssColor::sanitize( $footer['textColor'] ?? NavbarDefaults::get( 'modal.footer.textColor' ), (string) NavbarDefaults::get( 'modal.footer.textColor' ) ),
+                'fontSize'          => max( 8, min( 28, (float) ( $footer['fontSize'] ?? NavbarDefaults::get( 'modal.footer.fontSize' ) ) ) ),
+                'textAlign'         => in_array( $footer['textAlign'] ?? '', [ 'left', 'center', 'right' ], true ) ? $footer['textAlign'] : NavbarDefaults::get( 'modal.footer.textAlign' ),
+                'showClose'         => ! isset( $footer['showClose'] ) || ! empty( $footer['showClose'] ),
+                'closeButtonText'   => sanitize_text_field( (string) ( $footer['closeButtonText'] ?? NavbarDefaults::get( 'modal.footer.closeButtonText' ) ) ),
+                'closeBgColor'      => CssColor::sanitize( $footer['closeBgColor'] ?? NavbarDefaults::get( 'modal.footer.closeBgColor' ), (string) NavbarDefaults::get( 'modal.footer.closeBgColor' ) ),
+                'closeTextColor'    => CssColor::sanitize( $footer['closeTextColor'] ?? '', (string) NavbarDefaults::get( 'modal.footer.closeTextColor' ) ),
+                'closeBorderRadius' => max( 0, min( 50, (int) ( $footer['closeBorderRadius'] ?? NavbarDefaults::get( 'modal.footer.closeBorderRadius' ) ) ) ),
+            ],
+        ];
     }
 }

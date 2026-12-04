@@ -14,6 +14,21 @@ class WPVR_Format
 {
 
     /**
+     * Repair hotspot URLs stored relative to /wp-admin/ by older tour editor builds.
+     *
+     * @param string $html
+     *
+     * @return string
+     */
+    private function absolutize_editor_urls($html)
+    {
+        if (!is_string($html) || !class_exists('\\RexTheme\\WPVR\\Content\\TextOverlayContent')) {
+            return $html;
+        }
+        return \RexTheme\WPVR\Content\TextOverlayContent::absolutize_editor_urls($html);
+    }
+
+    /**
      * Setup checkboxes values for meta fields
      * @param string $arg
      * 
@@ -597,8 +612,8 @@ class WPVR_Format
                     "yaw" => $hotspot_data["hotspot-yaw"],
                     "type" => $hotspot_type,
                     "URL" => $hotspot_data["hotspot-url"],
-                    "clickHandlerArgs" => sanitize_content_preserve_styles($hotspot_content, $is_fluent_form),
-                    "createTooltipArgs" => sanitize_content_preserve_styles($hotspot_data["hotspot-hover"] ?? '', false),
+                    "clickHandlerArgs" => $this->absolutize_editor_urls(sanitize_content_preserve_styles($hotspot_content, $is_fluent_form)),
+                    "createTooltipArgs" => $this->absolutize_editor_urls(sanitize_content_preserve_styles($hotspot_data["hotspot-hover"] ?? '', false)),
                     "sceneId" => $hotspot_data["hotspot-scene"],
                     'hotspot_type' => $hotspot_data['hotspot-type'],
                     'scale' => isset($hotspot_data['hotspot-scale']) ? ($hotspot_data['hotspot-scale'] === 'on' || $hotspot_data['hotspot-scale'] === true) : $is_sticker
@@ -2279,8 +2294,8 @@ class WPVR_Format
             "cssClass" => $hotspot_data["hotspot-customclass"],
             "URL" => $hotspot_data["hotspot-url"],
             "wpvr_url_open" => isset($hotspot_data["wpvr_url_open"][0]) ? $hotspot_data["wpvr_url_open"][0] : 'off',
-            "clickHandlerArgs" => sanitize_content_preserve_styles($hotspot_content, ($hotspot_data['hotspot-type'] ?? '') === 'fluent_form'),
-            "createTooltipArgs" => sanitize_content_preserve_styles($hotspot_data["hotspot-hover"] ?? '', false),
+            "clickHandlerArgs" => $this->absolutize_editor_urls(sanitize_content_preserve_styles($hotspot_content, ($hotspot_data['hotspot-type'] ?? '') === 'fluent_form')),
+            "createTooltipArgs" => $this->absolutize_editor_urls(sanitize_content_preserve_styles($hotspot_data["hotspot-hover"] ?? '', false)),
             "sceneId" => $hotspot_data["hotspot-scene"],
             'hotspot_type' => $hotspot_data['hotspot-type'],
             'scale' => isset($hotspot_data['hotspot-scale']) ? ($hotspot_data['hotspot-scale'] === 'on' || $hotspot_data['hotspot-scale'] === true) : $is_sticker
@@ -2738,6 +2753,23 @@ class WPVR_Format
         $html = $this->get_shortcode_hotspot_script_content($html);
 
         $html .= 'var panoshow' . $id . ' = pannellum.viewer(response[0]["panoid"], scenes);';
+        $html .= '
+            window.wpvrViewers = window.wpvrViewers || {};
+            window.wpvrViewers[response[0]["panoid"]] = panoshow' . $id . ';
+            document.dispatchEvent(new CustomEvent("wpvr:viewer-ready", {
+                detail: { containerId: response[0]["panoid"], viewer: panoshow' . $id . ' }
+            }));
+            function markPanoLoaded' . $id . '() {
+                var p = document.getElementById(response[0]["panoid"]);
+                if (p) {
+                    p.classList.add("wpvr-panorama-loaded");
+                }
+            }
+            panoshow' . $id . '.on("load", markPanoLoaded' . $id . ');
+            if (typeof panoshow' . $id . '.isLoaded === "function" && panoshow' . $id . '.isLoaded()) {
+                markPanoLoaded' . $id . '();
+            }
+        ';
 
         // Panaromic show scripts content //
         $html = $this->render_shortcode_panoshow_script_content($html, $id);
@@ -2895,6 +2927,10 @@ class WPVR_Format
             });';
 
         $html .= 'panoshow' . $id . '.on("load", function (){
+                var p = document.getElementById("pano" + ' . wp_json_encode( (string) $id ) . ');
+                if (p) {
+                    p.classList.add("wpvr-panorama-loaded");
+                }
                 jQuery("#controls' . $id . '").show();
                 jQuery("#zoom-in-out-controls' . $id . '").show();
                 jQuery("#adcontrol' . $id . '").show();
@@ -2932,6 +2968,12 @@ class WPVR_Format
                 jQuery("#pano' . $id . '").children(".pnlm-render-container").remove();
                 jQuery("#pano' . $id . '").children(".pnlm-ui").remove();
                 panoshow' . $id . ' = pannellum.viewer(response[0]["panoid"], scenes);
+                window.wpvrViewers = window.wpvrViewers || {};
+                window.wpvrViewers[response[0]["panoid"]] = panoshow' . $id . ';
+                panoshow' . $id . '.on("load", markPanoLoaded' . $id . ');
+                document.dispatchEvent(new CustomEvent("wpvr:viewer-ready", {
+                    detail: { containerId: response[0]["panoid"], viewer: panoshow' . $id . ' }
+                }));
                 jQuery("#pano' . $id . '").children(".pnlm-ui").find(".pnlm-load-button p").text(' . wp_json_encode( (string) $previeword ) . ');
                 setTimeout(function() {
                         // panoshow' . $id . '.loadScene("' . $default_scene . '");
@@ -2966,6 +3008,12 @@ class WPVR_Format
             jQuery("#pano' . $id . '").children(".pnlm-render-container").remove();
             jQuery("#pano' . $id . '").children(".pnlm-ui").remove();
             panoshow' . $id . ' = pannellum.viewer(response[0]["panoid"], scenes);
+            window.wpvrViewers = window.wpvrViewers || {};
+            window.wpvrViewers[response[0]["panoid"]] = panoshow' . $id . ';
+            panoshow' . $id . '.on("load", markPanoLoaded' . $id . ');
+            document.dispatchEvent(new CustomEvent("wpvr:viewer-ready", {
+                detail: { containerId: response[0]["panoid"], viewer: panoshow' . $id . ' }
+            }));
             setTimeout(function() {
                     panoshow' . $id . '.loadScene("' . $default_scene . '");
                     window.dispatchEvent(new Event("resize"));

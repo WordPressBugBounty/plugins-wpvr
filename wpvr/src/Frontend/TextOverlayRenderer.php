@@ -2,6 +2,7 @@
 
 namespace RexTheme\WPVR\Frontend;
 
+use RexTheme\WPVR\Content\NavbarDefaults;
 use RexTheme\WPVR\Content\TextOverlayContent;
 
 /**
@@ -231,6 +232,11 @@ class TextOverlayRenderer {
 
             foreach ( $raw_overlays as $overlay ) {
                 if ( ! is_array( $overlay ) ) {
+                    continue;
+                }
+
+                // Skip navigation bar layers
+                if ( NavbarDefaults::is_navbar_layer( $overlay ) ) { // by type, not name (NB-15)
                     continue;
                 }
 
@@ -470,6 +476,13 @@ class TextOverlayRenderer {
             ' . $p . ' .pnlm-hotspot,
             ' . $p . ' .pnlm-tooltip {
                 z-index: 2 !important;
+            }
+
+            /* Hide overlays and toggle button before panorama finishes loading */
+            ' . $p . ':not(.wpvr-panorama-loaded) .wpvr-frontend-text-overlays,
+            ' . $p . ':not(.wpvr-panorama-loaded) .wpvr-text-overlay-toggle-btn,
+            ' . $p . ':not(.wpvr-panorama-loaded) .wpvr-text-overlay-reopen-btn {
+                display: none !important;
             }
 
             /* Text overlays layer */
@@ -880,7 +893,8 @@ class TextOverlayRenderer {
 
                         if (toggleBtn) {
                             var isToggleAllowed = sceneToggleConfig && sceneToggleConfig[sceneId] !== false;
-                            if (sceneOverlaysCount > 0 && isToggleAllowed) {
+                            var isPanoramaLoaded = pano.classList.contains("wpvr-panorama-loaded");
+                            if (sceneOverlaysCount > 0 && isToggleAllowed && isPanoramaLoaded) {
                                 toggleBtn.style.display = "inline-flex";
                                 setToggleState(anyVisible);
                                 updateToggleBtnPosition();
@@ -888,6 +902,12 @@ class TextOverlayRenderer {
                                 toggleBtn.style.display = "none";
                             }
                         }
+                    }
+
+                    function markLoadedAndSync(sceneId) {
+                        pano.classList.add("wpvr-panorama-loaded");
+                        syncOverlays(sceneId || activeSceneId);
+                        liftPannellumControls();
                     }
 
                     function attachViewer(viewer) {
@@ -900,14 +920,13 @@ class TextOverlayRenderer {
                             liftPannellumControls();
                         });
                         viewer.on("load", function () {
-                            var s = viewer.getScene();
-                            if (s) syncOverlays(s);
-                            liftPannellumControls();
+                            var s = viewer.getScene ? viewer.getScene() : null;
+                            markLoadedAndSync(s);
                         });
 
-                        var initial = viewer.getScene();
-                        if (initial) {
-                            syncOverlays(initial);
+                        if (typeof viewer.isLoaded === "function" && viewer.isLoaded()) {
+                            var initial = viewer.getScene ? viewer.getScene() : null;
+                            markLoadedAndSync(initial);
                         }
                     }
 

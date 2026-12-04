@@ -1099,9 +1099,9 @@ class WPVR_Scene {
                     );
 
 
-                    $on_hover_content = $this->sanitize_content_preserve_styles($on_hover_content ?? '', false);
+                    $on_hover_content = $this->absolutize_editor_urls($this->sanitize_content_preserve_styles($on_hover_content ?? '', false));
                     $on_click_content = preg_replace_callback('/<img[^>]*>/', "replace_callback", $hotspot_content ?? '');
-                    $on_click_content = $this->sanitize_content_preserve_styles($on_click_content ?? '', $is_fluent_form);
+                    $on_click_content = $this->absolutize_editor_urls($this->sanitize_content_preserve_styles($on_click_content ?? '', $is_fluent_form));
 
                     // Shape is independent of the optional custom icon in the
                     // new editor, so it must always be included in the public
@@ -2447,6 +2447,16 @@ class WPVR_Scene {
             document.dispatchEvent(new CustomEvent("wpvr:viewer-ready", {
                 detail: { containerId: response[0]["panoid"], viewer: panoshow' . $pano_suffix . ' }
             }));
+            function markPanoLoaded' . $pano_suffix . '() {
+                var p = document.getElementById(response[0]["panoid"]);
+                if (p) {
+                    p.classList.add("wpvr-panorama-loaded");
+                }
+            }
+            panoshow' . $pano_suffix . '.on("load", markPanoLoaded' . $pano_suffix . ');
+            if (typeof panoshow' . $pano_suffix . '.isLoaded === "function" && panoshow' . $pano_suffix . '.isLoaded()) {
+                markPanoLoaded' . $pano_suffix . '();
+            }
         ';
         if ( (float) $scene_fade_duration > 0 ) {
             $html .= '
@@ -3677,6 +3687,10 @@ class WPVR_Scene {
               });';
             }
             $html .= 'panoshow' . $pano_suffix . '.on("load", function (){
+                    var p = document.getElementById(' . wp_json_encode( (string) $panoid ) . ');
+                    if (p) {
+                        p.classList.add("wpvr-panorama-loaded");
+                    }
                     jQuery("#controls' . $pano_suffix . '").show();
                     jQuery("#zoom-in-out-controls' . $pano_suffix . '").show();
                     jQuery("#adcontrol' . $pano_suffix . '").show();
@@ -3712,6 +3726,7 @@ class WPVR_Scene {
                           panoshow' . $pano_suffix . ' = pannellum.viewer(response[0]["panoid"], scenes);
                           window.wpvrViewers = window.wpvrViewers || {};
                           window.wpvrViewers[response[0]["panoid"]] = panoshow' . $pano_suffix . ';
+                          panoshow' . $pano_suffix . '.on("load", markPanoLoaded' . $pano_suffix . ');
                           document.dispatchEvent(new CustomEvent("wpvr:viewer-ready", {
                               detail: { containerId: response[0]["panoid"], viewer: panoshow' . $pano_suffix . ' }
                           }));
@@ -3734,6 +3749,7 @@ class WPVR_Scene {
               panoshow' . $pano_suffix . ' = pannellum.viewer(response[0]["panoid"], scenes);
               window.wpvrViewers = window.wpvrViewers || {};
               window.wpvrViewers[response[0]["panoid"]] = panoshow' . $pano_suffix . ';
+              panoshow' . $pano_suffix . '.on("load", markPanoLoaded' . $pano_suffix . ');
               document.dispatchEvent(new CustomEvent("wpvr:viewer-ready", {
                   detail: { containerId: response[0]["panoid"], viewer: panoshow' . $pano_suffix . ' }
               }));
@@ -3790,6 +3806,21 @@ class WPVR_Scene {
             return str_replace('<img','<img decoding="async"',$match);
         }
 
+    }
+
+    /**
+     * Repair hotspot URLs stored relative to /wp-admin/ by older tour editor builds.
+     *
+     * @param string $html
+     *
+     * @return string
+     */
+    private function absolutize_editor_urls($html)
+    {
+        if (!is_string($html) || !class_exists('\\RexTheme\\WPVR\\Content\\TextOverlayContent')) {
+            return $html;
+        }
+        return \RexTheme\WPVR\Content\TextOverlayContent::absolutize_editor_urls($html);
     }
 
 private function sanitize_content_preserve_styles($content, $allow_forms = false) {

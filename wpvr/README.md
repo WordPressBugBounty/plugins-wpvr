@@ -3,6 +3,10 @@ WP VR - 360 Panorama and virtual tour creator for WordPress is a customized pano
 
 ## Changelog
 
+### 9.4.0 (2026-12-04)
+- **New:** Added customizable Sticky Navigation Bar for virtual tours in the New UI with top/left layouts, branding/logo controls, grouped items, modal/popup actions, and drag-and-drop ordering.
+- **Security:** Upgraded bundled Video.js to `7.21.5` and disabled automatic DOM setup across frontend and admin enqueues to fix a Stored XSS vulnerability.
+
 ### 9.3.3 (2026-11-19)
 - **Fix:** Enable Custom CSS toggle no longer turns off after saving a tour in the New UI.
 

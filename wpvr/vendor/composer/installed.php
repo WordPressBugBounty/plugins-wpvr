@@ -3,7 +3,7 @@
         'name' => 'rextheme/wpvr',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => '8c4b34a45d838fc439f0bc6f05f13268935f3e89',
+        'reference' => 'c6c81e8cc70217c05902be0b43de84f38870d742',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -31,7 +31,7 @@
         'rextheme/wpvr' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => '8c4b34a45d838fc439f0bc6f05f13268935f3e89',
+            'reference' => 'c6c81e8cc70217c05902be0b43de84f38870d742',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),
