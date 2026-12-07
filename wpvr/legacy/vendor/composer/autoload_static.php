@@ -37,6 +37,7 @@ class ComposerStaticInit7435bfcf9a31cce141c793ca39ab6c9d
         'WPVR_Shortcode' => __DIR__ . '/../..' . '/public/classes/class-wpvr-shortcode.php',
         'WPVR_Shortcode_TEST' => __DIR__ . '/../..' . '/admin/classes/class-wpvr-shortcode.php',
         'WPVR_Special_Occasion_Banner' => __DIR__ . '/../..' . '/admin/classes/class-wpvr-occasion-banner.php',
+        'WPVR_Sticker_Fields' => __DIR__ . '/../..' . '/admin/classes/class-wpvr-sticker-fields.php',
         'WPVR_StreetView' => __DIR__ . '/../..' . '/admin/classes/class-wpvr-streetview.php',
         'WPVR_Telemetry' => __DIR__ . '/../..' . '/includes/class-wpvr-telemetry.php',
         'WPVR_Tour_Checklist_Meta_Box' => __DIR__ . '/../..' . '/admin/classes/class-tour-checklist-meta-box.php',

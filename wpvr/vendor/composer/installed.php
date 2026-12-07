@@ -3,7 +3,7 @@
         'name' => 'rextheme/wpvr',
         'pretty_version' => 'dev-master',
         'version' => 'dev-master',
-        'reference' => 'c6c81e8cc70217c05902be0b43de84f38870d742',
+        'reference' => 'f8c699410a3ec418c684afde60445edae5ab3ad1',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -11,12 +11,14 @@
     ),
     'versions' => array(
         'linno/telemetry' => array(
-            'pretty_version' => 'dev-posthog',
-            'version' => 'dev-posthog',
-            'reference' => '5b82a44bdead65fa99685849294fcbb37ec043c5',
+            'pretty_version' => 'dev-master',
+            'version' => 'dev-master',
+            'reference' => 'd88b0256d80fb3eda60f9f5e34f27f183ce4df6d',
             'type' => 'library',
             'install_path' => __DIR__ . '/../linno/telemetry',
-            'aliases' => array(),
+            'aliases' => array(
+                0 => '9999999-dev',
+            ),
             'dev_requirement' => false,
         ),
         'posthog/posthog-php' => array(
@@ -31,7 +33,7 @@
         'rextheme/wpvr' => array(
             'pretty_version' => 'dev-master',
             'version' => 'dev-master',
-            'reference' => 'c6c81e8cc70217c05902be0b43de84f38870d742',
+            'reference' => 'f8c699410a3ec418c684afde60445edae5ab3ad1',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

@@ -45,7 +45,7 @@
         }
     },
     "require": {
-        "linno/telemetry": "dev-posthog"
+        "linno/telemetry": "dev-master"
     },
     "repositories": [
         {

@@ -5,7 +5,7 @@ Donate link: https://rextheme.com/wp-vr-360-panorama-and-virtual-tour-creator-fo
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 7.0.0
-Stable tag: 9.4.0
+Stable tag: 9.4.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -459,6 +459,9 @@ This plugin uses Webpack to compile JavaScript/CSS. To comply with WordPress.org
 == Changelog ==
 
 = WPVR (Free) =
+
+= 9.4.1 (2026-12-07) =
+* Fix: Resolved padding issue on the tour editor page.
 
 = 9.4.0 (2026-12-04) =
 * New: Added customizable Sticky Navigation Bar for virtual tours in the New UI with top/left layouts, branding/logo controls, grouped items, modal/popup actions, and drag-and-drop ordering.

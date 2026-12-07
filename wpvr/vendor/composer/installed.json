@@ -2,17 +2,17 @@
     "packages": [
         {
             "name": "linno/telemetry",
-            "version": "dev-posthog",
-            "version_normalized": "dev-posthog",
+            "version": "dev-master",
+            "version_normalized": "dev-master",
             "source": {
                 "type": "git",
                 "url": "https://github.com/CODEREXLTD/linno-telemetry.git",
-                "reference": "5b82a44bdead65fa99685849294fcbb37ec043c5"
+                "reference": "d88b0256d80fb3eda60f9f5e34f27f183ce4df6d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/CODEREXLTD/linno-telemetry/zipball/5b82a44bdead65fa99685849294fcbb37ec043c5",
-                "reference": "5b82a44bdead65fa99685849294fcbb37ec043c5",
+                "url": "https://api.github.com/repos/CODEREXLTD/linno-telemetry/zipball/d88b0256d80fb3eda60f9f5e34f27f183ce4df6d",
+                "reference": "d88b0256d80fb3eda60f9f5e34f27f183ce4df6d",
                 "shasum": ""
             },
             "require": {
@@ -23,7 +23,8 @@
                 "mockery/mockery": "^1.5",
                 "phpunit/phpunit": "^9.5"
             },
-            "time": "2026-04-24T09:51:53+00:00",
+            "time": "2026-12-04T19:34:28+00:00",
+            "default-branch": true,
             "type": "library",
             "installation-source": "dist",
             "autoload": {
@@ -50,7 +51,7 @@
             ],
             "description": "Privacy-first telemetry SDK for Linno WordPress plugins",
             "support": {
-                "source": "https://github.com/CODEREXLTD/linno-telemetry/tree/posthog",
+                "source": "https://github.com/CODEREXLTD/linno-telemetry/tree/fix/posthog-distinct-id",
                 "issues": "https://github.com/CODEREXLTD/linno-telemetry/issues"
             },
             "install-path": "../linno/telemetry"

@@ -4,7 +4,7 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit3134862b3360fbe6742bef29785ad41e
+class ComposerStaticInitd03ed4487048376aabebe995ce7b7e73
 {
     public static $files = array (
         'aed659f3655c497c30e044c41fa917c6' => __DIR__ . '/..' . '/linno/telemetry/src/helpers.php',
@@ -93,9 +93,9 @@ class ComposerStaticInit3134862b3360fbe6742bef29785ad41e
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit3134862b3360fbe6742bef29785ad41e::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit3134862b3360fbe6742bef29785ad41e::$prefixDirsPsr4;
-            $loader->classMap = ComposerStaticInit3134862b3360fbe6742bef29785ad41e::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInitd03ed4487048376aabebe995ce7b7e73::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInitd03ed4487048376aabebe995ce7b7e73::$prefixDirsPsr4;
+            $loader->classMap = ComposerStaticInitd03ed4487048376aabebe995ce7b7e73::$classMap;
 
         }, null, ClassLoader::class);
     }

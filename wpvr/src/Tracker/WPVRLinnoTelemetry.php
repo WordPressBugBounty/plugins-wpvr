@@ -15,8 +15,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  *  - activation/plugin_deactivated   — SDK lifecycle + wpvr_deactivation_payload context.
  *  - activation/onboarding_completed — Consent-gated immediate send on wizard publish.
  *  - activation/tour_created         — Consent-gated immediate send on first real publish.
- *  - retention/feature_used          — Consent-gated on rex_wpvr_tour_saved & wpvr_tour_settings_saved,
- *                                      plus standalone export_tour and high_res_image_enabled actions.
+ *  - retention/feature_used          — Consent-gated, once per feature per tour, ever (first use on
+ *                                      tour save, export_tour); high_res_image_enabled once per site.
+ *  - retention/features_baseline     — Once per site: features existing tours already used at upgrade,
+ *                                      with how many tours use each.
  *  - wizard/*, editor/*, tour/*      — Consent-gated funnel & friction events.
  *
  * @package RexTheme\WPVR
@@ -37,6 +39,55 @@ class WPVRLinnoTelemetry {
      * @var string
      */
     const MILESTONES_OPTION_KEY = 'wpvr_journey_milestones';
+
+    /**
+     * Post meta key marking that a tour's first live render was reported.
+     *
+     * @var string
+     */
+    const TOUR_FIRST_EMBED_META_KEY = '_wpvr_first_embed_tracked';
+
+    /**
+     * Option key marking that the site's first live tour render was reported.
+     *
+     * @var string
+     */
+    const SITE_FIRST_EMBED_OPTION_KEY = 'wpvr_first_embed_tracked';
+
+    /**
+     * Option key storing the ISO week (e.g. 2026-W49) last reported as active.
+     *
+     * @var string
+     */
+    const WEEKLY_ACTIVE_OPTION_KEY = 'wpvr_embed_active_week';
+
+    /**
+     * Option key listing site-level feature keys already reported (e.g. high_res_image_enabled).
+     *
+     * @var string
+     */
+    const FEATURES_REPORTED_OPTION_KEY = 'wpvr_features_reported';
+
+    /**
+     * Post meta key listing feature keys already reported for a tour.
+     *
+     * @var string
+     */
+    const TOUR_FEATURES_REPORTED_META_KEY = '_wpvr_features_reported';
+
+    /**
+     * Option key marking that the one-time feature baseline ran.
+     *
+     * @var string
+     */
+    const FEATURES_BASELINE_OPTION_KEY = 'wpvr_features_baseline_done';
+
+    /**
+     * Option key caching per-tour scene/hotspot counts for published tours.
+     *
+     * @var string
+     */
+    const TOUR_STATS_OPTION_KEY = 'wpvr_tour_stats';
 
     /**
      * Allowlisted client-side funnel and friction event names.
@@ -106,6 +157,8 @@ class WPVRLinnoTelemetry {
         // Funnel, friction, and standalone feature hooks.
         add_action( 'wpvr_tour_draft_created', array( $this, 'track_draft_created' ), 10, 2 );
         add_action( 'wpvr_tour_deleted', array( $this, 'track_tour_deleted' ), 10, 1 );
+        // Priority 5: queue the one-time feature baseline before the SDK sends the queue (priority 10).
+        add_action( 'wpvr_telemetry_queue_process', array( $this, 'maybe_send_features_baseline' ), 5 );
         add_action( 'wpvr_ui_mode_switched', array( $this, 'track_ui_mode_switched' ), 10, 1 );
         add_action( 'wpvr_tour_exported', array( $this, 'track_tour_exported' ), 10, 1 );
         add_action( 'wpvr_large_image_handler_enabled', array( $this, 'track_large_image_handler_enabled' ) );
@@ -506,15 +559,17 @@ class WPVRLinnoTelemetry {
     }
 
     /**
-     * Track retention/feature_used whenever a tour is saved in New or Classic UI.
+     * On tour save (New or Classic UI), report features used for the first time in this tour.
+     *
+     * Sends one `retention/feature_used` event per feature, once per tour, ever.
+     * Saves that add no new feature to the tour send nothing. Also refreshes the cached
+     * per-tour counts read by `tour/weekly_active`.
      *
      * @since 9.3.2
      * @param int $tour_id Tour (post) ID.
      * @return void
      */
     public function track_feature_used_on_save( $tour_id ) {
-        global $wpvr_telemetry;
-
         $tour_id = absint( $tour_id );
         if ( $tour_id <= 0 ) {
             return;
@@ -522,11 +577,292 @@ class WPVRLinnoTelemetry {
 
         $this->record_local_milestone( 'tour_saved' );
 
-        if ( ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
+        $payload = $this->build_tour_creation_payload( $tour_id );
+        $this->update_tour_stats( $tour_id, $payload );
+
+        if ( ! $this->is_consent_enabled() || $this->is_seeded_tour( $tour_id ) ) {
             return;
         }
 
-        $wpvr_telemetry->track( 'retention/feature_used', $this->build_tour_creation_payload( $tour_id ) );
+        // Existing sites: report what they already use as one baseline event first.
+        $this->maybe_send_features_baseline();
+
+        $this->report_tour_features_first_use(
+            $tour_id,
+            $this->extract_tour_features( $payload ),
+            array(
+                'tour_type' => $payload['tour_type'],
+                'ui_mode'   => $payload['ui_mode'],
+                'is_pro'    => $payload['is_pro'],
+            )
+        );
+    }
+
+    /**
+     * Send `retention/feature_used` for each feature the first time this tour uses it.
+     *
+     * @param int                 $tour_id    Tour ID.
+     * @param string[]            $features   Feature keys the tour uses now.
+     * @param array<string,mixed> $properties Extra event properties.
+     * @return void
+     */
+    private function report_tour_features_first_use( int $tour_id, array $features, array $properties = array() ) {
+        global $wpvr_telemetry;
+
+        if ( $tour_id <= 0 || empty( $features ) || ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
+            return;
+        }
+
+        $reported = $this->get_tour_reported_features( $tour_id );
+        $new      = array_values( array_diff( array_map( 'sanitize_key', $features ), $reported ) );
+        $new      = array_values( array_filter( array_unique( $new ) ) );
+        if ( empty( $new ) ) {
+            return;
+        }
+
+        update_post_meta( $tour_id, self::TOUR_FEATURES_REPORTED_META_KEY, array_values( array_merge( $reported, $new ) ) );
+
+        foreach ( $new as $feature ) {
+            $wpvr_telemetry->track(
+                'retention/feature_used',
+                array_merge(
+                    array(
+                        'feature' => $feature,
+                        'tour_id' => $tour_id,
+                    ),
+                    $properties
+                )
+            );
+        }
+    }
+
+    /**
+     * Feature keys already reported for a tour.
+     *
+     * @param int $tour_id Tour ID.
+     * @return string[]
+     */
+    private function get_tour_reported_features( int $tour_id ): array {
+        $reported = get_post_meta( $tour_id, self::TOUR_FEATURES_REPORTED_META_KEY, true );
+        return is_array( $reported ) ? array_values( array_filter( array_map( 'sanitize_key', $reported ) ) ) : array();
+    }
+
+    /**
+     * Send `retention/feature_used` for a site-level feature only the first time this site uses it.
+     *
+     * @param string              $feature    Feature key.
+     * @param array<string,mixed> $properties Extra event properties.
+     * @return void
+     */
+    private function report_feature_first_use( string $feature, array $properties = array() ) {
+        global $wpvr_telemetry;
+
+        $feature = sanitize_key( $feature );
+        if ( '' === $feature || ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
+            return;
+        }
+
+        $reported = $this->get_reported_features();
+        if ( in_array( $feature, $reported, true ) ) {
+            return;
+        }
+
+        $reported[] = $feature;
+        update_option( self::FEATURES_REPORTED_OPTION_KEY, $reported, false );
+
+        $wpvr_telemetry->track( 'retention/feature_used', array_merge( array( 'feature' => $feature ), $properties ) );
+    }
+
+    /**
+     * One-time: report the features existing tours already use as a single event.
+     *
+     * Marks each existing tour's current features as reported, so tours that
+     * used features before first-use tracking existed do not send a burst of
+     * per-feature events. The single event carries how many tours use each
+     * feature. Runs from the daily telemetry cron or lazily before the first
+     * feature report. New sites with no tours send nothing.
+     *
+     * @return void
+     */
+    public function maybe_send_features_baseline() {
+        global $wpvr_telemetry;
+
+        if ( 'yes' === get_option( self::FEATURES_BASELINE_OPTION_KEY ) || ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
+            return;
+        }
+
+        update_option( self::FEATURES_BASELINE_OPTION_KEY, 'yes', false );
+
+        $tour_ids = get_posts(
+            array(
+                'post_type'      => 'wpvr_item',
+                'post_status'    => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+                'posts_per_page' => -1,
+                'fields'         => 'ids',
+                'no_found_rows'  => true,
+            )
+        );
+
+        $tours_per_feature = array();
+        $scanned           = 0;
+        foreach ( $tour_ids as $tour_id ) {
+            $tour_id = (int) $tour_id;
+            $payload = $this->build_tour_creation_payload( $tour_id );
+            $this->update_tour_stats( $tour_id, $payload );
+
+            if ( $this->is_seeded_tour( $tour_id ) ) {
+                continue;
+            }
+
+            ++$scanned;
+            $features = $this->extract_tour_features( $payload );
+            if ( empty( $features ) ) {
+                continue;
+            }
+
+            update_post_meta( $tour_id, self::TOUR_FEATURES_REPORTED_META_KEY, $features );
+            foreach ( $features as $feature ) {
+                $tours_per_feature[ $feature ] = ( $tours_per_feature[ $feature ] ?? 0 ) + 1;
+            }
+        }
+
+        if ( empty( $tours_per_feature ) ) {
+            return;
+        }
+
+        ksort( $tours_per_feature );
+        $properties = array(
+            'features'      => implode( ',', array_keys( $tours_per_feature ) ),
+            'feature_count' => count( $tours_per_feature ),
+            'tours_scanned' => $scanned,
+            'is_pro'        => function_exists( 'wpvr_is_pro_active' ) && wpvr_is_pro_active() ? 'yes' : 'no',
+        );
+        foreach ( $tours_per_feature as $feature => $tours ) {
+            $properties[ 'tours_' . $feature ] = $tours;
+        }
+
+        $wpvr_telemetry->track( 'retention/features_baseline', $properties );
+    }
+
+    /**
+     * Turn a tour feature payload into the list of feature keys it uses.
+     *
+     * @param array<string,mixed> $payload Output of build_tour_creation_payload().
+     * @return string[]
+     */
+    private function extract_tour_features( array $payload ): array {
+        $features = array();
+        $map      = array(
+            'has_cubemap'              => 'cubemap',
+            'tour_builder'             => 'multi_scene',
+            'hotspot_editor'           => 'hotspots',
+            'has_text_overlay'         => 'text_overlay',
+            'has_custom_hotspot_style' => 'custom_hotspot_style',
+            'autoload'                 => 'autoload',
+            'autorotation'             => 'autorotation',
+            'scene_fade'               => 'scene_fade',
+            'social_share'             => 'social_share',
+            'floor_plan'               => 'floor_plan',
+            'background_tour'          => 'background_tour',
+            'vr_gallery'               => 'vr_gallery',
+            'scene_navigation'         => 'scene_navigation',
+            'scene_animation'          => 'scene_animation',
+            'gyroscope'                => 'gyroscope',
+            'compass'                  => 'compass',
+            'bg_music'                 => 'bg_music',
+            'company_logo'             => 'company_logo',
+            'explainer_video'          => 'explainer_video',
+            'generic_form'             => 'generic_form',
+            'call_to_action'           => 'call_to_action',
+            'custom_css'               => 'custom_css',
+            'custom_controls'          => 'custom_controls',
+        );
+
+        foreach ( $map as $key => $feature ) {
+            if ( isset( $payload[ $key ] ) && 'yes' === $payload[ $key ] ) {
+                $features[] = $feature;
+            }
+        }
+
+        if ( ! empty( $payload['hotspot_types'] ) ) {
+            foreach ( explode( ',', (string) $payload['hotspot_types'] ) as $type ) {
+                $type = sanitize_key( $type );
+                if ( '' !== $type ) {
+                    $features[] = 'hotspot_' . $type;
+                }
+            }
+        }
+
+        if ( ! empty( $payload['video_source'] ) && 'none' !== $payload['video_source'] ) {
+            $features[] = 'video_' . sanitize_key( (string) $payload['video_source'] );
+        }
+
+        if ( ! empty( $payload['tour_layout'] ) && 'default' !== $payload['tour_layout'] ) {
+            $features[] = 'layout_' . sanitize_key( (string) $payload['tour_layout'] );
+        }
+
+        return array_values( array_unique( $features ) );
+    }
+
+    /**
+     * Feature keys already reported for this site.
+     *
+     * @return string[]
+     */
+    private function get_reported_features(): array {
+        $reported = get_option( self::FEATURES_REPORTED_OPTION_KEY, array() );
+        return is_array( $reported ) ? array_values( array_filter( array_map( 'sanitize_key', $reported ) ) ) : array();
+    }
+
+    /**
+     * Cache a tour's scene/hotspot counts (published tours only) for the weekly event.
+     *
+     * @param int                 $tour_id Tour ID.
+     * @param array<string,mixed> $payload Output of build_tour_creation_payload().
+     * @return void
+     */
+    private function update_tour_stats( int $tour_id, array $payload ) {
+        $stats = get_option( self::TOUR_STATS_OPTION_KEY, array() );
+        $stats = is_array( $stats ) ? $stats : array();
+
+        if ( 'publish' === get_post_status( $tour_id ) && ! $this->is_seeded_tour( $tour_id ) ) {
+            $stats[ $tour_id ] = array( absint( $payload['scene_count'] ?? 0 ), absint( $payload['hotspot_count'] ?? 0 ) );
+        } else {
+            unset( $stats[ $tour_id ] );
+        }
+
+        update_option( self::TOUR_STATS_OPTION_KEY, $stats, false );
+    }
+
+    /**
+     * Site-wide scene/hotspot totals from the cached per-tour counts.
+     *
+     * @return array<string,int>
+     */
+    private function get_tour_stats_summary(): array {
+        $stats   = get_option( self::TOUR_STATS_OPTION_KEY, array() );
+        $stats   = is_array( $stats ) ? $stats : array();
+        $summary = array(
+            'scenes_total'          => 0,
+            'hotspots_total'        => 0,
+            'max_scenes_per_tour'   => 0,
+            'max_hotspots_per_tour' => 0,
+        );
+
+        foreach ( $stats as $row ) {
+            if ( ! is_array( $row ) || count( $row ) < 2 ) {
+                continue;
+            }
+            $scenes   = absint( $row[0] );
+            $hotspots = absint( $row[1] );
+
+            $summary['scenes_total']         += $scenes;
+            $summary['hotspots_total']       += $hotspots;
+            $summary['max_scenes_per_tour']   = max( $summary['max_scenes_per_tour'], $scenes );
+            $summary['max_hotspots_per_tour'] = max( $summary['max_hotspots_per_tour'], $hotspots );
+        }
+
+        return $summary;
     }
 
     /**
@@ -566,6 +902,12 @@ class WPVRLinnoTelemetry {
      */
     public function track_tour_deleted( $tour_id ) {
         global $wpvr_telemetry;
+
+        $stats = get_option( self::TOUR_STATS_OPTION_KEY, array() );
+        if ( is_array( $stats ) && isset( $stats[ absint( $tour_id ) ] ) ) {
+            unset( $stats[ absint( $tour_id ) ] );
+            update_option( self::TOUR_STATS_OPTION_KEY, $stats, false );
+        }
 
         if ( ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
             return;
@@ -619,18 +961,7 @@ class WPVRLinnoTelemetry {
      * @return void
      */
     public function track_tour_exported( $tour_id ) {
-        global $wpvr_telemetry;
-
-        if ( ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
-            return;
-        }
-
-        $wpvr_telemetry->track_feature_used(
-            'export_tour',
-            array(
-                'tour_id' => absint( $tour_id ),
-            )
-        );
+        $this->report_tour_features_first_use( absint( $tour_id ), array( 'export_tour' ) );
     }
 
     /**
@@ -640,13 +971,7 @@ class WPVRLinnoTelemetry {
      * @return void
      */
     public function track_large_image_handler_enabled() {
-        global $wpvr_telemetry;
-
-        if ( ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
-            return;
-        }
-
-        $wpvr_telemetry->track_feature_used( 'high_res_image_enabled' );
+        $this->report_feature_first_use( 'high_res_image_enabled' );
     }
 
     /**
@@ -661,12 +986,15 @@ class WPVRLinnoTelemetry {
         $tour_type = is_array( $panodata ) && ! empty( $panodata['tour-type'] )
             ? sanitize_key( (string) $panodata['tour-type'] )
             : 'image';
+        $snapshot  = $this->build_tour_creation_payload( $tour_id );
 
         return array(
-            'tour_id'     => $tour_id,
-            'created_via' => get_post_meta( $tour_id, 'wpvr_created_from_wizard', true ) ? 'wizard' : 'manual',
-            'tour_type'   => $tour_type,
-            'time'        => current_time( 'mysql' ),
+            'tour_id'       => $tour_id,
+            'created_via'   => get_post_meta( $tour_id, 'wpvr_created_from_wizard', true ) ? 'wizard' : 'manual',
+            'tour_type'     => $tour_type,
+            'scene_count'   => absint( $snapshot['scene_count'] ?? 0 ),
+            'hotspot_count' => absint( $snapshot['hotspot_count'] ?? 0 ),
+            'time'          => current_time( 'mysql' ),
         );
     }
 
@@ -768,7 +1096,17 @@ class WPVRLinnoTelemetry {
     }
 
     /**
-     * Track frontend embedded tour views (throttled to once per tour per day).
+     * Report live tour renders by real visitors, with a hard cap on volume.
+     *
+     * Sends at most:
+     *  - `tour/first_embedded` once per tour, ever. `first_for_site` is `yes`
+     *    on the site's very first one, so it also answers "when did this site
+     *    first put a tour live".
+     *  - `tour/weekly_active` once per site per ISO week.
+     *
+     * Nothing is stored or sent without consent, and non-human renders (admin,
+     * REST, AJAX, cron, previews, page-builder editors, bots) are ignored.
+     * Repeat renders only read cached post meta and options: no DB writes.
      *
      * @param int $tour_id Tour ID.
      * @return void
@@ -788,28 +1126,101 @@ class WPVRLinnoTelemetry {
 
         $this->record_local_milestone( 'tour_embedded' );
 
-        if ( ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) ) {
+        if ( ! $this->is_consent_enabled() || ! is_object( $wpvr_telemetry ) || ! $this->should_track_embed_view( $tour_id ) ) {
             return;
         }
 
-        $transient_key = 'wpvr_embed_tracked_' . $tour_id;
-        if ( get_transient( $transient_key ) ) {
-            return;
+        if ( '1' !== (string) get_post_meta( $tour_id, self::TOUR_FIRST_EMBED_META_KEY, true ) ) {
+            update_post_meta( $tour_id, self::TOUR_FIRST_EMBED_META_KEY, '1' );
+
+            $first_for_site = 'yes' !== get_option( self::SITE_FIRST_EMBED_OPTION_KEY );
+            if ( $first_for_site ) {
+                update_option( self::SITE_FIRST_EMBED_OPTION_KEY, 'yes', false );
+            }
+
+            $panodata  = get_post_meta( $tour_id, 'panodata', true );
+            $tour_type = is_array( $panodata ) && ! empty( $panodata['tour-type'] )
+                ? sanitize_key( (string) $panodata['tour-type'] )
+                : 'image';
+
+            $wpvr_telemetry->track(
+                'tour/first_embedded',
+                array(
+                    'tour_id'        => $tour_id,
+                    'tour_type'      => '' !== $tour_type ? $tour_type : 'image',
+                    'first_for_site' => $first_for_site ? 'yes' : 'no',
+                )
+            );
         }
 
-        $panodata  = get_post_meta( $tour_id, 'panodata', true );
-        $tour_type = is_array( $panodata ) && ! empty( $panodata['tour-type'] )
-            ? sanitize_key( (string) $panodata['tour-type'] )
-            : 'image';
+        $week = gmdate( 'o-\\WW' );
+        if ( get_option( self::WEEKLY_ACTIVE_OPTION_KEY ) !== $week ) {
+            update_option( self::WEEKLY_ACTIVE_OPTION_KEY, $week, false );
 
-        set_transient( $transient_key, '1', DAY_IN_SECONDS );
-        $wpvr_telemetry->track(
-            'tour/embedded_viewed',
-            array(
-                'tour_id'   => $tour_id,
-                'tour_type' => $tour_type,
-            )
-        );
+            $counts = wp_count_posts( 'wpvr_item' );
+            $wpvr_telemetry->track(
+                'tour/weekly_active',
+                array_merge(
+                    array(
+                        'week'            => $week,
+                        'tours_published' => is_object( $counts ) && isset( $counts->publish ) ? absint( $counts->publish ) : 0,
+                    ),
+                    $this->get_tour_stats_summary()
+                )
+            );
+        }
+    }
+
+    /**
+     * Decide whether the current request is a real visitor render worth counting.
+     *
+     * @param int $tour_id Tour ID being rendered.
+     * @return bool
+     */
+    private function should_track_embed_view( int $tour_id ): bool {
+        $track = true;
+
+        if (
+            is_admin()
+            || wp_doing_ajax()
+            || wp_doing_cron()
+            || ( defined( 'REST_REQUEST' ) && REST_REQUEST )
+            || ( defined( 'WP_CLI' ) && WP_CLI )
+            || is_preview()
+            || is_customize_preview()
+            || is_feed()
+        ) {
+            $track = false;
+        }
+
+        $method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
+        if ( $track && 'GET' !== $method ) {
+            $track = false;
+        }
+
+        // Page-builder editor and preview canvases. Only key presence is read; no data is used.
+        $builder_keys = array( 'elementor-preview', 'et_fb', 'fl_builder', 'bricks', 'ct_builder', 'vc_editable', 'vcv-editable', 'brizy-edit-iframe' );
+        foreach ( $builder_keys as $builder_key ) {
+            if ( $track && isset( $_GET[ $builder_key ] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+                $track = false;
+            }
+        }
+
+        if ( $track ) {
+            $user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+            if ( '' === $user_agent || preg_match( '/bot|crawl|spider|slurp|preload|prefetch|monitor|uptime|pingdom|lighthouse|headless|phantom|wget|curl|python|java\/|go-http|okhttp|axios|WordPress\//i', $user_agent ) ) {
+                $track = false;
+            }
+        }
+
+        /**
+         * Filter whether a tour render counts as a real visitor view for embed telemetry.
+         *
+         * @since 9.4.1
+         * @param bool $track   Whether to count this render.
+         * @param int  $tour_id Tour ID being rendered.
+         */
+        return (bool) apply_filters( 'wpvr_telemetry_track_embed_view', $track, $tour_id );
     }
 
     /**
