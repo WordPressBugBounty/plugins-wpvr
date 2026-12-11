@@ -839,13 +839,8 @@ class WPVR_Scene {
         //===explainer  handle===//
 
         $mouseZoom = true;
-        if (isset($postdata['mouseZoom'])) {
-            if($postdata['mouseZoom'] == "off") {
-                $mouseZoom = false;
-            }
-            else {
-                $mouseZoom = true;
-            }
+        if ( isset( $postdata['mouseZoom'] ) ) {
+            $mouseZoom = ! in_array( $postdata['mouseZoom'], array( 'off', 'false', false ), true );
         }
 
         $draggable = true;
